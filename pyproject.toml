@@ -1,0 +1,79 @@
+[project]
+name = "seerfar"
+version = "1.0.0"
+description = "Seerfar 跨境电商运营 Agent 系统"
+requires-python = ">=3.10"
+
+# ────────────────────────── ruff (lint) ──────────────────────────
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+extend-exclude = [
+    "backend/data",
+    "data",
+    "progress",
+    "login/logs",
+    "login/.secrets",
+    "**/__pycache__",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "F",   # pyflakes
+    "W",   # pycodestyle warnings
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "UP",  # pyupgrade
+    "SIM", # flake8-simplify
+]
+ignore = [
+    "E501",  # line too long (black 已处理大部分)
+    "B008",  # FastAPI 大量用 Depends(Query()) 默认值是 function call
+    "SIM108",
+]
+per-file-ignores = { "backend/tests/**" = ["E402", "F401", "F811"] }
+
+[tool.ruff.format]
+quote-style = "double"
+
+# ────────────────────────── black ──────────────────────────
+[tool.black]
+line-length = 100
+target-version = ["py310", "py311"]
+extend-exclude = '''
+/(
+    backend/data
+  | data
+  | progress
+  | login/logs
+  | login/.secrets
+)/
+'''
+
+# ────────────────────────── mypy ──────────────────────────
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+files = ["backend"]
+exclude = "(backend/data|backend/__pycache__|backend/tests)"
+
+# ────────────────────────── pytest ──────────────────────────
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+addopts = "-q --tb=short"
+pythonpath = ["backend"]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.coverage.run]
+source = ["backend"]
+omit = ["backend/tests/*", "backend/data/*"]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "if __name__ == .__main__.:",
+    "raise NotImplementedError",
+]

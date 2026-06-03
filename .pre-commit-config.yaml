@@ -1,0 +1,45 @@
+# 安装: pip install pre-commit && pre-commit install
+# 升级: pre-commit autoupdate
+# 手动跑全部: pre-commit run --all-files
+
+default_language_version:
+  python: python3.11
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: '\.md$'
+      - id: end-of-file-fixer
+        exclude: '(selection_data\.js|categoryTree\.txt)'
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=2048"]   # selection_data.js 6MB 已 ignore
+        exclude: '(selection_data\.js|categoryTree\.txt|data/.*)'
+      - id: detect-private-key
+      - id: mixed-line-ending
+        args: ["--fix=lf"]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.7.4
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: https://github.com/python-jsonschema/check-jsonschema
+    rev: 0.29.4
+    hooks:
+      - id: check-github-workflows
+
+exclude: |
+  (?x)^(
+    backend/data/.* |
+    data/.* |
+    progress/.* |
+    login/logs/.* |
+    login/\.secrets/.*
+  )$
