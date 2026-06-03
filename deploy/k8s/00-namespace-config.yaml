@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: seerfar
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: seerfar-config
+  namespace: seerfar
+data:
+  LOG_LEVEL: "INFO"
+  LOG_FORMAT: "json"
+  AUTH_ENABLED: "true"
+  ALLOWED_ORIGINS: "https://seerfar.example.com"
+  OLLAMA_URL: "http://ollama:11434"
+  LLM_PROVIDER: "ollama"
+  LLM_MODEL: "qwen3.5:latest"
+  LLM_RATE_CAPACITY: "4"
+  LLM_RATE_REFILL: "0.5"
+  REDIS_URL: "redis://redis:6379/0"
+---
+# 占位 Secret —— 真值用 Sealed Secrets / Vault 注入, 切勿明文进 Git
+apiVersion: v1
+kind: Secret
+metadata:
+  name: seerfar-secret
+  namespace: seerfar
+type: Opaque
+stringData:
+  DATABASE_URL: "postgresql+psycopg://seerfar:CHANGE_ME@pgbouncer:6432/seerfar"
+  AUTH_TOKENS: '{"CHANGE_ME":{"user":"alice","roles":["operator"]}}'
+  AUTH_JWT_SECRET: "CHANGE_ME"

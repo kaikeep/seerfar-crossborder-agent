@@ -1,0 +1,20 @@
+# 每次发版前跑一次: kubectl apply -f 40-migrate-job.yaml (镜像 tag 换成本次 SHA)
+# 由 Job 执行 alembic, 不放在 api 主进程 (避免多副本并发迁移)。
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-migrate
+  namespace: seerfar
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: alembic
+          image: ghcr.io/ORG/REPO/api:latest
+          workingDir: /app/backend
+          command: ["alembic", "upgrade", "head"]
+          envFrom:
+            - secretRef: { name: seerfar-secret }

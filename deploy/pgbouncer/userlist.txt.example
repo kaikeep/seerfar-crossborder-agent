@@ -1,0 +1,4 @@
+# 复制成 userlist.txt (gitignore 已排除 secrets)。
+# 格式: "用户名" "SCRAM 或 md5 hash"
+# 取 hash:  在 PG 里 SELECT rolname, rolpassword FROM pg_authid WHERE rolname='seerfar';
+"seerfar" "SCRAM-SHA-256$4096:...CHANGE_ME..."

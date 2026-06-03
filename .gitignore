@@ -1,0 +1,60 @@
+## Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+## 测试 / 检查器缓存
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+## IDE
+.idea/
+.vscode/
+*.swp
+
+## 数据 / 凭证 / 状态 (永远不进 Git)
+backend/data/seerfar.db
+backend/data/seerfar.db.bak*
+backend/data/fx_cache.json
+backend/data/backups/
+backend/data/snapshots/
+backend/data/raw/
+backend/data/seerfar_config/*.curl.txt
+data/seerfar.db
+data/api.txt
+data/date_now/
+data/snapshots/
+.secrets/
+login/.secrets/
+login/seerfar_state.json
+login/debug_*.png
+login/logs/
+.env
+.env.*
+!.env.example
+
+## 部署密钥 / 证书 (永远不进 Git)
+deploy/tls/
+deploy/htpasswd
+deploy/pgbouncer/userlist.txt
+secrets/
+
+## 临时文件
+*.log
+logs/
+*.tmp
+
+## 本机工具配置 / 生成产物
+.claude/
+selection_data.js
+
+## OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,194 @@
+# 阶段 B 全栈: api + web + ollama + postgres + redis + minio + prometheus + grafana
+#
+# 启动:
+#   cp deploy/.env.example deploy/.env   # 填密码
+#   docker compose -f deploy/docker-compose.full.yml --env-file deploy/.env up -d --build
+#   docker exec -it seerfar-ollama ollama pull qwen3.5:latest
+#
+# 说明:
+#   - API 当前仍走 SQLite (raw sqlite3), PG/Redis/MinIO 是阶段 C 预备基础设施
+#   - 数据迁 PG:  DATABASE_URL=postgresql+psycopg://... python scripts/migrate_sqlite_to_pg.py
+#   - 监控: Prometheus 抓 API /metrics, Grafana 预置数据源 + 看板
+
+services:
+  backend-api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    image: seerfar/api:dev
+    container_name: seerfar-api
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: json
+      OLLAMA_URL: http://ollama:11434
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
+      # 阶段 C 切 PG 时启用:
+      # DATABASE_URL: postgresql+psycopg://seerfar:${POSTGRES_PASSWORD}@postgres:5432/seerfar
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - ../backend/data:/app/backend/data
+      - ../data:/app/data:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      ollama: { condition: service_started }
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  celery-worker:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    image: seerfar/api:dev
+    container_name: seerfar-worker
+    working_dir: /app/backend
+    command: ["celery", "-A", "tasks.celery_app", "worker", "-l", "info", "-Q", "default,llm,import", "-c", "2"]
+    environment:
+      LOG_FORMAT: json
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      OLLAMA_URL: http://ollama:11434
+      # 切 PG 后 worker 也要连同一个库:
+      # DATABASE_URL: postgresql+psycopg://seerfar:${POSTGRES_PASSWORD}@postgres:5432/seerfar
+    volumes:
+      - ../backend/data:/app/backend/data
+      - ../data:/app/data:ro
+    depends_on:
+      redis: { condition: service_healthy }
+      ollama: { condition: service_started }
+    restart: unless-stopped
+
+  celery-beat:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    image: seerfar/api:dev
+    container_name: seerfar-beat
+    working_dir: /app/backend
+    command: ["celery", "-A", "tasks.celery_app", "beat", "-l", "info"]
+    environment:
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+    depends_on:
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+    image: seerfar/web:dev
+    container_name: seerfar-web
+    depends_on: [backend-api]
+    restart: unless-stopped
+
+  nginx-gateway:
+    image: nginx:1.27-alpine
+    container_name: seerfar-gateway
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx-gateway.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./tls:/etc/nginx/tls:ro
+      - ./htpasswd:/etc/nginx/htpasswd:ro
+    depends_on: [backend-api, frontend]
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: seerfar-pg
+    environment:
+      POSTGRES_DB: seerfar
+      POSTGRES_USER: seerfar
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U seerfar -d seerfar"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: seerfar-redis
+    command: ["sh", "-c", "redis-server --requirepass \"$REDIS_PASSWORD\" --maxmemory 512mb --maxmemory-policy allkeys-lru"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set in .env}
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  minio:
+    image: minio/minio:latest
+    container_name: seerfar-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set in .env}
+    volumes:
+      - minio_data:/data
+    ports:
+      - "9001:9001"   # 控制台 (生产建议走内网)
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: seerfar-ollama
+    volumes:
+      - ollama_models:/root/.ollama
+    restart: unless-stopped
+    # GPU (有卡则取消注释):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: seerfar-prometheus
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=30d"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: seerfar-grafana
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on: [prometheus]
+    restart: unless-stopped
+
+volumes:
+  pg_data: { name: seerfar_pg_data }
+  minio_data: { name: seerfar_minio_data }
+  ollama_models: { name: seerfar_ollama_models }
+  prometheus_data: { name: seerfar_prometheus_data }
+  grafana_data: { name: seerfar_grafana_data }

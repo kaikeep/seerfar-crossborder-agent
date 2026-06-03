@@ -1,0 +1,41 @@
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+
+# 本地虚拟环境
+.venv
+venv
+env
+
+# 数据 / 二进制资产 (镜像不打, 走挂载)
+backend/data/seerfar.db
+backend/data/seerfar.db.bak*
+backend/data/snapshots/
+data/seerfar.db
+data/snapshots/
+
+# 日志 / 临时文件
+*.log
+logs/
+login/logs/
+login/.secrets/
+login/seerfar_state.json
+
+# IDE
+.idea/
+.vscode/
+
+# Git
+.git/
+.gitignore
+
+# 进度 / 文档构建产物
+progress/
+docs/_build/
+
+# 测试覆盖
+.coverage
+htmlcov/
+coverage.xml

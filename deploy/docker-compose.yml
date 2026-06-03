@@ -1,0 +1,71 @@
+# 最小可用栈: api + web + ollama
+# 阶段 B 起再加 postgres / redis / minio
+#
+# 启动:
+#   docker compose -f deploy/docker-compose.yml up -d --build
+#   docker exec -it seerfar-ollama ollama pull qwen3.5:latest
+#
+# 数据持久化:
+#   - backend/data 直接 bind mount, 升级镜像不丢库
+#   - ollama_models 命名卷, 模型权重 6.6GB 不重复拉
+
+services:
+  backend-api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    image: seerfar/api:dev
+    container_name: seerfar-api
+    environment:
+      LOG_LEVEL: INFO
+      LOG_FORMAT: json
+      OLLAMA_URL: http://ollama:11434
+      # 真生产改成 https://seerfar.example.com
+      FRONTEND_ORIGIN: "*"
+    volumes:
+      - ../backend/data:/app/backend/data
+      # 1688 半自动 CSV 也挂进来, 避免拷贝
+      - ../data:/app/data:ro
+    depends_on:
+      ollama:
+        condition: service_started
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+    image: seerfar/web:dev
+    container_name: seerfar-web
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend-api
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: seerfar-ollama
+    volumes:
+      - ollama_models:/root/.ollama
+    ports:
+      - "11434:11434"   # 调试期暴露, 生产去掉
+    restart: unless-stopped
+    # GPU 配置 (有卡的话取消注释)
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+volumes:
+  ollama_models:
+    name: seerfar_ollama_models

@@ -1,0 +1,21 @@
+# 顶层依赖声明 (人工维护)。
+# 通过 pip-compile requirements.in 生成 requirements.txt (含子依赖 + 精确版本)。
+#
+# 使用:
+#   pip install pip-tools
+#   cd backend && pip-compile requirements.in --resolver=backtracking
+#   pip-sync requirements.txt   # 同步本地环境
+fastapi
+uvicorn[standard]
+pydantic
+python-multipart
+pandas
+openpyxl
+requests
+structlog
+prometheus_client
+SQLAlchemy>=2.0,<2.1
+alembic>=1.13
+PyJWT>=2.8
+celery>=5.3
+redis>=5.0

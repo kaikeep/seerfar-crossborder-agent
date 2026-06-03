@@ -1,0 +1,2915 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Seerfar · 俄罗斯电商选品运营看板</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#f6f8f5; --white:#fff; --border:#e8ede8;
+  --text:#0f172a; --muted:#64748b; --light:#94a3b8;
+  --accent:#10b981; --accent-light:#d1fae5; --accent-dark:#059669; --accent-soft:#ecfdf5;
+  --rose:#ef4444; --rose-light:#fee2e2; --rose-soft:#fef2f2;
+  --amber:#f59e0b; --amber-light:#fef3c7;
+  --blue:#3b82f6; --blue-light:#dbeafe;
+  --purple:#8b5cf6;
+  --radius:20px; --radius-sm:12px; --radius-xs:8px;
+  --shadow:0 1px 3px rgba(15,23,42,.06); --shadow-md:0 4px 12px rgba(15,23,42,.08);
+}
+body{font-family:'PingFang SC','Microsoft YaHei',-apple-system,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);font-size:13px;line-height:1.5}
+
+/* ── Layout ── */
+#app{display:grid;grid-template-columns:300px 1fr;min-height:100vh}
+#sidebar{background:var(--white);height:100vh;position:sticky;top:0;overflow-y:auto;padding:20px;border-right:1px solid var(--border)}
+#main{padding:20px 24px;overflow:hidden;min-width:0}
+
+/* ── Sidebar ── */
+.s-badge{display:inline-block;background:var(--accent-light);color:var(--accent-dark);font-size:11px;font-weight:600;padding:3px 12px;border-radius:20px;margin-bottom:10px}
+.s-title{font-size:18px;font-weight:700;color:var(--text)}
+.s-desc{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.6}
+.level-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:18px 0 14px}
+.level-stat{background:#f8fafc;border-radius:var(--radius-xs);padding:10px 6px;text-align:center}
+.level-stat .num{font-size:16px;font-weight:700;color:var(--text)}
+.level-stat .lbl{font-size:10px;color:var(--muted);margin-top:2px}
+
+.tree-search{width:100%;padding:8px 12px;border:1px solid var(--border);border-radius:var(--radius-xs);font-size:12px;outline:none;margin-bottom:10px;background:#f8fafc}
+.tree-search:focus{border-color:var(--accent);background:white}
+
+.tree-tabs{display:flex;gap:4px;background:#f1f5f9;padding:3px;border-radius:var(--radius-xs);margin-bottom:10px}
+.tree-tab{flex:1;padding:5px;text-align:center;border:none;background:transparent;font-size:11px;font-weight:600;color:var(--muted);cursor:pointer;border-radius:6px}
+.tree-tab.active{background:white;color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+
+.node{display:flex;align-items:center;justify-content:space-between;width:100%;padding:7px 10px;border:none;border-radius:var(--radius-xs);background:transparent;cursor:pointer;text-align:left;transition:background .15s;margin-bottom:2px;color:var(--text)}
+.node:hover{background:#f1f5f9}
+.node.active{background:var(--accent);color:white}
+.node .nm{font-size:13px;font-weight:600;display:block;line-height:1.3}
+.node .ru{font-size:10.5px;color:var(--muted);display:block;line-height:1.2;margin-top:1px}
+.node.active .ru{color:rgba(255,255,255,.75)}
+.node-lvl{font-size:9.5px;padding:2px 7px;border-radius:10px;background:#f1f5f9;color:var(--muted);flex-shrink:0;font-weight:600}
+.node.active .node-lvl{background:rgba(255,255,255,.22);color:white}
+.children{display:none}
+.children.open{display:block}
+
+/* ── Header ── */
+.page-header{background:var(--white);border-radius:var(--radius);padding:22px 26px;margin-bottom:18px;box-shadow:var(--shadow)}
+.breadcrumb{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-bottom:10px;flex-wrap:wrap}
+.breadcrumb .sep{color:#cbd5e1}
+.breadcrumb .current{color:var(--accent-dark);font-weight:600}
+.title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.title-row h1{font-size:26px;font-weight:700;letter-spacing:-.3px}
+.meta{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.6}
+.badge{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600;border:1px solid transparent}
+.b-green{background:var(--accent-light);color:var(--accent-dark);border-color:#a7f3d0}
+.b-gray{background:#f1f5f9;color:var(--muted);border-color:#e2e8f0}
+.b-rose{background:var(--rose-light);color:var(--rose)}
+.b-amber{background:var(--amber-light);color:#b45309}
+.b-outline{background:white;color:var(--muted);border-color:var(--border)}
+
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{padding:8px 16px;border-radius:var(--radius-xs);font-size:12px;font-weight:600;cursor:pointer;border:none;transition:all .15s;font-family:inherit}
+.btn-primary{background:var(--accent);color:white}
+.btn-primary:hover{background:var(--accent-dark)}
+.btn-outline{background:white;color:var(--muted);border:1px solid var(--border)}
+.btn-outline:hover{background:#f8fafc;color:var(--text)}
+
+/* ── Tabs ── */
+.tab-nav{display:inline-flex;gap:2px;background:#f1f5f9;padding:3px;border-radius:var(--radius-xs)}
+.tab-btn{padding:7px 14px;border:none;border-radius:8px;background:transparent;font-size:12px;font-weight:500;color:var(--muted);cursor:pointer;font-family:inherit;transition:all .15s}
+.tab-btn.active{background:white;color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+
+/* ── KPI ── */
+.kpi-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:18px}
+.kpi-card{background:var(--white);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow);transition:transform .15s}
+.kpi-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-md)}
+.kpi-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.kpi-icon{width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:17px}
+.kpi-icon.green{background:var(--accent-light)}
+.kpi-icon.rose{background:var(--rose-light)}
+.kpi-icon.amber{background:var(--amber-light)}
+.kpi-icon.blue{background:var(--blue-light)}
+.kpi-arrow{color:#cbd5e1;font-size:14px}
+.kpi-label{font-size:11px;color:var(--muted)}
+.kpi-value{font-size:21px;font-weight:700;color:var(--text);margin:3px 0}
+.kpi-sub{font-size:10.5px;color:var(--light);line-height:1.5}
+
+/* ── Cards ── */
+.card{background:var(--white);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow);margin-bottom:18px}
+.card-title{font-size:15px;font-weight:600;color:var(--text);display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.card-title .ic{color:var(--accent);font-size:16px}
+.card-desc{font-size:12px;color:var(--muted);margin-bottom:18px}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:18px;gap:12px;flex-wrap:wrap}
+
+.g-2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.g-3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.g-4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.g-5{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.g-17{display:grid;grid-template-columns:1.7fr 1fr;gap:18px}
+.g-13{display:grid;grid-template-columns:1.3fr 0.7fr;gap:18px}
+@media(max-width:1300px){.kpi-grid{grid-template-columns:repeat(3,1fr)}.g-2,.g-17,.g-13{grid-template-columns:1fr}}
+
+/* ── Focus Cards ── */
+.focus-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.focus-card{background:var(--accent-soft);border-radius:var(--radius-sm);padding:16px;border:1px solid #d1fae5}
+.focus-num{width:28px;height:28px;background:var(--accent);color:white;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;margin-bottom:10px}
+.focus-t{font-weight:600;color:#064e3b;font-size:13px}
+.focus-d{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.6}
+
+/* ── Opportunity Items ── */
+.opp{background:white;border:1px solid var(--border);border-radius:var(--radius-sm);padding:14px;margin-bottom:10px;cursor:pointer;transition:background .15s,border-color .15s;text-align:left;width:100%;font-family:inherit}
+.opp:hover{background:#f0fdf4;border-color:#a7f3d0}
+.opp-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.opp-left{display:flex;align-items:center;gap:10px}
+.opp-rank{width:30px;height:30px;background:var(--accent);color:white;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0}
+.opp-nm{font-weight:600;font-size:13px;color:var(--text)}
+.opp-ru{font-size:11px;color:var(--muted)}
+.opp-sc{font-size:20px;font-weight:700;color:var(--accent);text-align:right;line-height:1}
+.opp-sc-lbl{font-size:10px;color:var(--muted);margin-top:2px}
+.opp-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px;font-size:11px}
+.opp-lbl{color:var(--muted)}
+.opp-val{font-weight:600;color:var(--text);margin-top:1px}
+.opp-val.up{color:var(--accent)}
+.progress{height:5px;background:#f1f5f9;border-radius:3px;margin-top:10px;overflow:hidden}
+.progress-bar{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-dark));border-radius:3px;transition:width .3s}
+
+/* ── AI Dark Card ── */
+.ai-card{background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%);color:white;border-radius:var(--radius);padding:22px;box-shadow:var(--shadow);margin-bottom:18px}
+.ai-card .card-title{color:white}
+.ai-card .card-title .ic{color:#6ee7b7}
+.ai-card .card-desc{color:#94a3b8}
+.ai-section{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:var(--radius-sm);padding:14px;margin-bottom:10px}
+.ai-section:last-child{margin-bottom:0}
+.ai-t{font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.ai-green{color:#6ee7b7}.ai-amber{color:#fcd34d}.ai-rose{color:#fca5a5}
+.ai-section p{font-size:12px;color:#cbd5e1;line-height:1.7}
+
+/* ── Risk Cards ── */
+.risk-card{background:#fff8f8;border:1px solid #fecaca;border-radius:var(--radius-sm);padding:14px;margin-bottom:10px}
+.risk-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.risk-name{font-weight:600;font-size:13px;color:var(--text)}
+.risk-ru{font-size:11px;color:var(--muted);margin-top:2px}
+.risk-rt{font-size:11px;font-weight:600;background:#fee2e2;color:var(--rose);padding:2px 9px;border-radius:20px;white-space:nowrap}
+.risk-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px;font-size:11px}
+.risk-lbl{color:var(--muted)}
+.risk-val{font-weight:600;color:var(--text);margin-top:1px}
+.risk-val.down{color:var(--rose)}
+
+/* ── Insight Cards ── */
+.insight{background:white;border-radius:var(--radius-sm);padding:18px;border-left:3px solid var(--accent);box-shadow:0 1px 2px rgba(0,0,0,.04);height:100%}
+.insight.warn{border-left-color:var(--amber)}
+.insight.danger{border-left-color:var(--rose)}
+.insight.ok{border-left-color:var(--accent)}
+.insight h4{font-size:13px;font-weight:600;margin-bottom:10px;color:var(--text)}
+.insight ul{list-style:none}
+.insight li{font-size:11.5px;color:#475569;padding:5px 0 5px 12px;position:relative;line-height:1.5;border-bottom:1px solid #f1f5f9}
+.insight li:last-child{border:none}
+.insight li::before{content:'›';position:absolute;left:0;color:var(--accent);font-weight:700}
+.insight.warn li::before{color:var(--amber)}
+.insight.danger li::before{color:var(--rose)}
+
+/* ── Tables ── */
+.t-wrap{overflow-x:auto;border-radius:var(--radius-sm);border:1px solid #f1f5f9}
+table{width:100%;border-collapse:collapse}
+thead th{background:#f8fafc;font-size:11px;font-weight:500;color:var(--muted);padding:10px 12px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--border)}
+tbody td{padding:10px 12px;border-bottom:1px solid #f8fafc;font-size:12px;white-space:nowrap;color:var(--text)}
+tbody tr:hover td{background:#f9fafb}
+tbody tr:last-child td{border:none}
+
+.tag{display:inline-block;padding:2px 8px;border-radius:20px;font-size:10px;font-weight:600}
+.tg-green{background:var(--accent-light);color:var(--accent-dark)}
+.tg-blue{background:#dbeafe;color:#1d4ed8}
+.tg-rose{background:var(--rose-light);color:var(--rose)}
+.tg-amber{background:var(--amber-light);color:#b45309}
+.tg-purple{background:#ede9fe;color:#7c3aed}
+.tg-gray{background:#f1f5f9;color:var(--muted)}
+
+.rnk{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:7px;font-size:11px;font-weight:700}
+.r1{background:#fef3c7;color:#d97706}
+.r2{background:#f1f5f9;color:#64748b}
+.r3{background:#ffedd5;color:#ea580c}
+.rn{background:#f8fafc;color:var(--muted)}
+
+/* ── Mini stats row (competitor tab top) ── */
+.mini-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+.mini-stat{background:#f8fafc;border-radius:var(--radius-sm);padding:14px;text-align:center}
+.mini-v{font-size:20px;font-weight:700;color:var(--text)}
+.mini-l{font-size:11px;color:var(--muted);margin-top:3px}
+
+/* ── Workflow ── */
+.wf-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.wf-card{background:var(--accent-soft);border:1px solid #d1fae5;border-radius:var(--radius-sm);padding:16px}
+.wf-icon{font-size:20px;margin-bottom:10px}
+.wf-t{font-size:13px;font-weight:600;color:#064e3b;margin-bottom:6px}
+.wf-d{font-size:11px;color:var(--muted);line-height:1.6}
+
+/* ── Misc ── */
+.up{color:var(--accent)}
+.down{color:var(--rose)}
+.neu{color:var(--amber)}
+.tab-panel{display:none}
+.tab-panel.active{display:block}
+.muted{color:var(--muted);font-size:12px}
+
+/* ── Loading ── */
+#loading{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:999}
+.spinner{width:42px;height:42px;border:3px solid var(--accent-light);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 14px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── Hint Banner ── */
+.hint{background:#fffbeb;border:1px solid #fde68a;border-radius:var(--radius-xs);padding:10px 14px;font-size:12px;color:#92400e;margin-bottom:14px;display:none}
+.hint.show{display:block}
+.hint code{background:#fef3c7;padding:1px 6px;border-radius:4px;font-family:monospace;font-size:11px}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:#94a3b8}
+
+canvas{max-width:100%!important}
+
+/* ── Market Status Bar (overview hero) ── */
+.market-status{background:linear-gradient(135deg,#064e3b 0%,#0f766e 55%,#115e59 100%);color:white;border-radius:var(--radius);padding:22px 26px;margin-bottom:18px;display:flex;align-items:center;justify-content:space-between;gap:18px;box-shadow:var(--shadow-md);flex-wrap:wrap}
+.market-status-label{font-size:12px;color:#a7f3d0;margin-bottom:4px;letter-spacing:.3px}
+.market-status-title{font-size:24px;font-weight:700;letter-spacing:-.3px}
+.market-status-desc{margin-top:6px;font-size:13px;color:#d1fae5;line-height:1.7;max-width:720px}
+.market-status-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.status-pill{display:inline-flex;align-items:center;padding:7px 12px;border-radius:999px;font-size:12px;font-weight:700;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18)}
+.status-pill.hot{color:#bbf7d0}
+.status-pill.risk{color:#fecaca}
+.status-pill.cross{color:#bfdbfe}
+
+/* ── Tasks ── */
+.task-list{display:flex;flex-direction:column;gap:10px}
+.task-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 14px;border-radius:var(--radius-sm);background:#f8fafc;border-left:4px solid var(--accent)}
+.task-item.high{border-left-color:var(--rose)}
+.task-item.medium{border-left-color:var(--amber)}
+.task-title{font-size:13px;font-weight:700;color:var(--text)}
+.task-desc{margin-top:3px;font-size:11.5px;color:var(--muted);line-height:1.5}
+.task-btn{border:none;background:var(--accent);color:white;border-radius:8px;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;font-family:inherit;transition:background .15s}
+.task-btn:hover{background:var(--accent-dark)}
+
+/* ── Board action pills (in opportunity cards) ── */
+.board-actions{margin-top:12px;display:flex;gap:6px;flex-wrap:wrap}
+.board-actions span{display:inline-flex;padding:4px 9px;border-radius:999px;background:#f1f5f9;color:#475569;font-size:10.5px;font-weight:600}
+
+/* ── Tree Filter ── */
+.tree-filter-row{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:12px}
+.tree-filter{border:none;background:#f1f5f9;color:var(--muted);border-radius:8px;padding:6px 8px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;transition:background .15s,color .15s}
+.tree-filter:hover{background:#e2e8f0}
+.tree-filter.active{background:var(--accent);color:white}
+
+/* ── Scope Header (区分总览 vs 类目 KPI) ── */
+.scope-header{display:flex;align-items:center;gap:10px;margin-bottom:10px;padding:9px 14px;background:#f8fafc;border-radius:var(--radius-xs);border-left:3px solid var(--accent);font-size:12px;flex-wrap:wrap}
+.scope-header.global{border-left-color:#0f766e;background:#f0fdf4}
+.scope-header.category{border-left-color:#3b82f6;background:#eff6ff}
+.scope-label{font-weight:700;color:var(--text);font-size:12.5px}
+.scope-detail{color:var(--muted)}
+.scope-tag{margin-left:auto;border-radius:20px;padding:3px 10px;font-size:10.5px;font-weight:600;white-space:nowrap}
+.scope-tag.real{color:var(--accent-dark);border:1px solid #a7f3d0;background:var(--accent-light)}
+.scope-tag.demo{color:#b45309;border:1px solid #fde68a;background:var(--amber-light)}
+
+/* ── Placeholder (L3 prompt) ── */
+.placeholder-card{background:var(--white);border-radius:var(--radius);padding:48px 32px;text-align:center;box-shadow:var(--shadow)}
+.placeholder-icon{font-size:42px;margin-bottom:14px;opacity:.85}
+.placeholder-title{font-size:18px;font-weight:700;margin-bottom:8px;color:var(--text)}
+.placeholder-desc{font-size:13px;color:var(--muted);max-width:640px;margin:0 auto 18px;line-height:1.7}
+.placeholder-desc strong{color:var(--accent-dark)}
+.placeholder-suggest{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:18px;max-width:720px;margin-left:auto;margin-right:auto}
+.placeholder-pill{background:var(--accent-light);color:var(--accent-dark);border:1px solid #a7f3d0;border-radius:20px;padding:6px 14px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;transition:all .15s}
+.placeholder-pill:hover{background:var(--accent);color:white}
+
+/* ── Score Formula Card ── */
+.formula-card{background:linear-gradient(135deg,#fff 0%,#f0fdf4 100%);border:1px solid #d1fae5;border-radius:var(--radius);padding:14px 20px;margin-bottom:18px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.formula-eq{font-family:'Consolas','Courier New',monospace;font-size:12.5px;color:#064e3b;background:white;padding:10px 14px;border-radius:8px;border:1px solid #d1fae5;flex:1;min-width:280px;line-height:1.7}
+.formula-eq strong{color:var(--accent-dark);font-weight:700}
+
+/* ── Pool Pills (功能性动作) ── */
+.pool-pill{display:inline-flex;align-items:center;padding:5px 11px;border-radius:999px;background:#f1f5f9;color:#475569;font-size:11px;font-weight:600;cursor:pointer;border:1px solid transparent;font-family:inherit;transition:all .15s}
+.pool-pill:hover{background:#e2e8f0;color:var(--text)}
+.pool-pill.primary:hover{background:var(--accent);color:white;border-color:var(--accent)}
+.pool-pill.added{background:var(--accent);color:white;border-color:var(--accent)}
+.pool-pill.added:hover{background:var(--accent-dark)}
+
+/* ── Toast ── */
+.toast{position:fixed;top:20px;right:20px;background:white;color:var(--text);padding:13px 18px;border-radius:12px;box-shadow:var(--shadow-md);border-left:4px solid var(--accent);font-size:13px;font-weight:600;z-index:10000;opacity:0;transform:translateX(120%);transition:all .3s ease;max-width:320px}
+.toast.show{opacity:1;transform:translateX(0)}
+.toast.warn{border-left-color:var(--amber)}
+
+/* opp 改为 div 后样式适配 */
+.opp:focus{outline:2px solid var(--accent-light);outline-offset:2px}
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <div style="text-align:center">
+    <div class="spinner"></div>
+    <div style="font-size:13px;color:#64748b">加载类目数据 ...</div>
+  </div>
+</div>
+
+<div id="app" style="display:none">
+
+  <!-- ═══════════════════════ SIDEBAR ═══════════════════════ -->
+  <aside id="sidebar">
+    <div class="s-badge">Category Tree</div>
+    <div class="s-title">三级类目导航</div>
+    <div class="s-desc">一级看方向，二级看赛道，三级决定选品。</div>
+
+    <div class="level-stats">
+      <div class="level-stat"><div class="num" id="stat-l1">—</div><div class="lbl">一级</div></div>
+      <div class="level-stat"><div class="num" id="stat-l2">—</div><div class="lbl">二级</div></div>
+      <div class="level-stat"><div class="num" id="stat-l3">—</div><div class="lbl">三级</div></div>
+    </div>
+
+    <div class="tree-tabs">
+      <button class="tree-tab active" onclick="switchPlatform('OZON',this)">Ozon</button>
+      <button class="tree-tab" onclick="switchPlatform('WB',this)">Wildberries</button>
+    </div>
+
+    <input class="tree-search" id="tree-search" placeholder="搜索类目（中文 / 俄文）" oninput="onSearch(this.value)">
+
+    <div class="tree-filter-row">
+      <button class="tree-filter active" onclick="setTreeFilter('all',this)">全部</button>
+      <button class="tree-filter" onclick="setTreeFilter('opportunity',this)">高机会</button>
+      <button class="tree-filter" onclick="setTreeFilter('growth',this)">高增长</button>
+      <button class="tree-filter" onclick="setTreeFilter('cross',this)">高跨境</button>
+      <button class="tree-filter" onclick="setTreeFilter('risk',this)">高风险</button>
+    </div>
+
+    <div id="tree-container"></div>
+  </aside>
+
+  <!-- ═══════════════════════ MAIN ═══════════════════════ -->
+  <main id="main">
+    <div class="hint" id="hint">
+      ⚠️ 当前为演示数据。要加载真实 17,073 条类目，启动后端：<br>
+      <code>cd backend && uvicorn main:app --port 8000</code> &nbsp;（API 地址：<code>http://localhost:8000</code>）<br>
+      也可以用静态 JSON 模式：项目目录运行 <code>python -m http.server 8080</code>
+    </div>
+
+    <!-- Header -->
+    <div class="page-header">
+      <div class="breadcrumb" id="breadcrumb"></div>
+      <div class="title-row">
+        <div style="min-width:0">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <h1 id="page-title"></h1>
+            <span class="badge b-green" id="score-badge"></span>
+            <span class="badge b-gray" id="level-badge"></span>
+            <span class="badge b-outline" id="cb-badge"></span>
+          </div>
+          <div class="meta" id="page-meta"></div>
+        </div>
+        <div class="actions">
+          <div class="tab-nav">
+            <button class="tab-btn active" data-tab="overview" onclick="switchTab('overview',this)">总览</button>
+            <button class="tab-btn" data-tab="market" onclick="switchTab('market',this)">市场分析</button>
+            <button class="tab-btn" data-tab="competitor" onclick="switchTab('competitor',this)">竞品深度</button>
+            <button class="tab-btn" data-tab="keyword" onclick="switchTab('keyword',this)">关键词</button>
+            <button class="tab-btn" data-tab="strategy" onclick="switchTab('strategy',this)">战略建议</button>
+          </div>
+          <button id="btnSync" class="btn btn-outline" onclick="doSyncData()">同步数据</button>
+          <button id="btnDaily" class="btn btn-primary" onclick="doDailyReport()">生成日报</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- KPI Scope Header (类目详情页才显示) -->
+    <div class="scope-header category" id="kpi-scope" style="display:none">
+      <span style="font-size:14px">📊</span>
+      <span class="scope-label">当前类目指标</span>
+      <span class="scope-detail" id="kpi-scope-detail">—</span>
+      <span class="scope-tag demo" id="kpi-scope-tag">演示数据</span>
+    </div>
+
+    <!-- KPI Row -->
+    <div class="kpi-grid" id="kpi-grid"></div>
+
+    <!-- Tab Panels -->
+    <div class="tab-panel active" id="tab-overview"></div>
+    <div class="tab-panel" id="tab-market"></div>
+    <div class="tab-panel" id="tab-competitor"></div>
+    <div class="tab-panel" id="tab-keyword"></div>
+    <div class="tab-panel" id="tab-strategy"></div>
+
+  </main>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════
+//  DATA  (from ozone_dashboard.html + React component)
+// ═══════════════════════════════════════════════════════════════════
+
+const MOCK_TREE = [
+  { id:'15621031', level:1, cn:'服装', ru:'Одежда', en:'Clothing', crossBorder:true,
+    score:76, sales:'75.25B ₽', growth:'+8.6%', cross:'23.53%', risk:'21.41%', count:'252/9000+',
+    children:[
+      { id:'15621031_200000933', level:2, cn:'婴幼儿服饰', ru:'Одежда для малышей', crossBorder:true,
+        score:84, sales:'1.86B ₽', growth:'+31%', cross:'52.4%', risk:'9.8%', count:'48个三级',
+        children:[
+          { id:'l3-baby-suit', level:3, cn:'婴幼儿套装', ru:'Костюм для малышей', score:79.3, sales:'246.83M ₽', growth:'+26%', cross:'58.57%', risk:'8.79%' },
+          { id:'l3-baby-shorts', level:3, cn:'婴幼儿短裤', ru:'Шорты для малышей', score:75.9, sales:'21.80M ₽', growth:'+98%', cross:'64.87%', risk:'8.71%' },
+          { id:'l3-baby-overall', level:3, cn:'婴幼儿背带裤', ru:'Полукомбинезон', score:75.2, sales:'10.72M ₽', growth:'+34%', cross:'76.29%', risk:'6.82%' },
+        ] },
+      { id:'l2-hat', level:2, cn:'帽子/头饰', ru:'Головные уборы', crossBorder:true,
+        score:81, sales:'1.12B ₽', growth:'+46%', cross:'39.2%', risk:'14.3%', count:'37个三级',
+        children:[
+          { id:'l3-panama', level:3, cn:'遮阳帽', ru:'Панама', score:76.1, sales:'217.38M ₽', growth:'+123%', cross:'28.49%', risk:'16.88%' },
+          { id:'l3-hat', level:3, cn:'带檐帽', ru:'Шляпа', score:75.7, sales:'88.15M ₽', growth:'+37%', cross:'44.76%', risk:'13.39%' },
+        ] },
+      { id:'l2-women', level:2, cn:'女装', ru:'Женская одежда', crossBorder:true,
+        score:63, sales:'28.4B ₽', growth:'+6%', cross:'14.6%', risk:'39.4%', count:'126个三级',
+        children:[
+          { id:'l3-dress', level:3, cn:'连衣裙', ru:'Платье', score:61.4, sales:'3.93B ₽', growth:'+17%', cross:'8.09%', risk:'41.14%' },
+          { id:'l3-jeans', level:3, cn:'牛仔裤', ru:'Джинсы', score:42.6, sales:'5.50B ₽', growth:'-10%', cross:'5.17%', risk:'55.17%' },
+          { id:'l3-pants', level:3, cn:'裤子', ru:'Брюки', score:45.1, sales:'5.83B ₽', growth:'+1%', cross:'5.99%', risk:'41.26%' },
+        ] },
+      { id:'l2-sports', level:2, cn:'运动服装', ru:'Спортивная одежда', crossBorder:true,
+        score:73, sales:'8.2B ₽', growth:'+15%', cross:'23.1%', risk:'16.9%', count:'48个三级',
+        children:[
+          { id:'l3-bib', level:3, cn:'运动马甲', ru:'Манишка спортивная', score:78.5, sales:'389M ₽', growth:'+15%', cross:'23.1%', risk:'16.9%' },
+          { id:'l3-shorts', level:3, cn:'运动短裤', ru:'Спортивные шорты', score:79.2, sales:'1.83B ₽', growth:'+71%', cross:'12.0%', risk:'14.5%' },
+        ] },
+    ] },
+  { id:'15621032', level:1, cn:'鞋类', ru:'Обувь', crossBorder:true, score:71, sales:'45.8B ₽', growth:'+12%', cross:'18.4%', risk:'25.6%', count:'53个二级' },
+  { id:'17027494', level:1, cn:'住宅和花园', ru:'Дом и сад', crossBorder:true, score:74, sales:'52.3B ₽', growth:'+18%', cross:'高', risk:'中' },
+  { id:'17027488', level:1, cn:'儿童用品', ru:'Детские товары', crossBorder:true, score:78, sales:'31.2B ₽', growth:'+19%', cross:'高', risk:'中低' },
+  { id:'17027487', level:1, cn:'宠物用品', ru:'Товары для животных', crossBorder:true, score:74, sales:'12.4B ₽', growth:'+16%', cross:'高', risk:'低' },
+  { id:'17027491', level:1, cn:'运动与休闲', ru:'Спорт и отдых', crossBorder:true, score:69, sales:'18.7B ₽', growth:'+11%', cross:'中高', risk:'中' },
+];
+
+// Market Top20 categories (from ozone_dashboard.html)
+const CAT_LABELS = ['裤子','牛仔裤','夹克','连衣裙','T恤','运动服','服装套装','衬衫','袜子','短裤','防风上衣','胸罩','经典西服','西装上衣','短裙','内裤套装','泳衣','长袖T恤','Polo衫','无袖背心'].reverse();
+const CAT_VALS = [5834,5500,3973,3927,3554,2911,2368,2033,1968,1834,1669,1596,1576,1436,1368,1368,1274,1143,1135,1051].reverse();
+const CAT_GROWTH = [1,-10,-36,17,26,-4,30,12,9,71,-6,7,20,9,6,5,30,-18,39,27].reverse();
+
+// Growth ranking
+const GROW_LABELS = ['宽袜圈+552%','学校围裙+221%','遮阳帽+123%','船袜+103%','婴幼儿短裤+98%','帽舌+94%','头纱+76%','短裤+71%','马裤+42%','Polo衫+39%','无袖连衣裙+40%','服装套装+30%','泳衣+30%','棒球帽+25%','无袖背心+27%','经典西服+20%','连衣裙+17%','衬衫+12%'];
+const GROW_VALS = [552,221,123,103,98,94,76,71,42,39,40,30,30,25,27,20,17,12];
+
+// Bubble: 增速 × 跨境份额
+const BUBBLE = [
+  {x:71,y:12.0,r:18,lb:'短裤',c:'#10b981'},
+  {x:26,y:11.0,r:35,lb:'T恤',c:'#10b981'},
+  {x:39,y:10.5,r:11,lb:'Polo衫',c:'#10b981'},
+  {x:30,y:24.9,r:23,lb:'服装套装',c:'#3b82f6'},
+  {x:123,y:28.5,r:5,lb:'遮阳帽',c:'#f59e0b'},
+  {x:25,y:21.9,r:8,lb:'棒球帽',c:'#8b5cf6'},
+  {x:17,y:8.1,r:39,lb:'连衣裙',c:'#10b981'},
+  {x:12,y:11.8,r:20,lb:'衬衫',c:'#64748b'},
+  {x:9,y:14.1,r:19,lb:'袜子',c:'#64748b'},
+  {x:30,y:12.5,r:12,lb:'泳衣',c:'#10b981'},
+  {x:-4,y:8.2,r:29,lb:'运动服',c:'#ef4444'},
+  {x:-10,y:5.2,r:55,lb:'牛仔裤',c:'#ef4444'},
+  {x:-36,y:11.6,r:39,lb:'夹克',c:'#ef4444'},
+  {x:15,y:23.1,r:4,lb:'运动马甲',c:'#f59e0b'},
+  {x:1,y:6.0,r:58,lb:'裤子',c:'#64748b'},
+  {x:103,y:14.0,r:3,lb:'船袜',c:'#f59e0b'},
+  {x:-6,y:6.0,r:16,lb:'防风上衣',c:'#ef4444'},
+  {x:27,y:13.6,r:10,lb:'无袖背心',c:'#10b981'},
+];
+
+// Brand share (运动马甲 TOP100)
+const BRAND_LABELS = ['АКТИВНО-СПОРТИВНО','INFIT','GrSport','JOGEL','an003(跨境)','VAMOS','SOCCERSHOP','Demix','ONLYTOP','其他'];
+const BRAND_VALS = [397,376,260,163,181,114,125,111,74,200];
+
+// Price band
+const PRICE_BANDS = ['50–300₽','300–500₽','500–800₽','800–1200₽','1200–1600₽','1600–2000₽','2000–2500₽','2500₽+'];
+const PRICE_VOLS = [320,415,180,55,115,270,35,20];
+const PRICE_MARGIN = [35,48,20,18,21,21,17,24];
+
+// Opportunity table
+const OPPS = [
+  {cat:'短裤',rev:'18.3亿₽',g:'+71%',cb:'12.0%',sc:'A+',cls:'tg-green'},
+  {cat:'T恤',rev:'35.5亿₽',g:'+26%',cb:'11.0%',sc:'A+',cls:'tg-green'},
+  {cat:'遮阳帽',rev:'2.2亿₽',g:'+123%',cb:'28.5%',sc:'A',cls:'tg-green'},
+  {cat:'服装套装',rev:'23.7亿₽',g:'+30%',cb:'24.9%',sc:'A',cls:'tg-green'},
+  {cat:'Polo衫',rev:'11.3亿₽',g:'+39%',cb:'10.5%',sc:'A',cls:'tg-green'},
+  {cat:'棒球帽',rev:'8.8亿₽',g:'+25%',cb:'21.9%',sc:'B+',cls:'tg-blue'},
+  {cat:'泳衣',rev:'12.7亿₽',g:'+30%',cb:'12.5%',sc:'B+',cls:'tg-blue'},
+  {cat:'连衣裙',rev:'39.3亿₽',g:'+17%',cb:'8.1%',sc:'B',cls:'tg-blue'},
+  {cat:'运动马甲',rev:'0.39亿₽',g:'+15%',cb:'23.1%',sc:'B',cls:'tg-amber'},
+  {cat:'船袜',rev:'0.68亿₽',g:'+103%',cb:'14.0%',sc:'B',cls:'tg-amber'},
+];
+
+// TOP20 products (运动马甲)
+const PRODS = [
+  {r:1,title:'Манишка футбольная',shop:'GrSport',cross:false,price:'1488₽',vol:87,rev:'110,435₽',gro:'+129%',mg:'22.4%',rt:4.9,rv:571,ship:'FBO'},
+  {r:2,title:'Манишка INFIT 5шт',shop:'INFIT',cross:false,price:'1811₽',vol:51,rev:'93,884₽',gro:'+70%',mg:'21.9%',rt:5.0,rv:46,ship:'FBO'},
+  {r:3,title:'Манишка футбольная',shop:'an003',cross:true,price:'494₽',vol:142,rev:'70,004₽',gro:'+87%',mg:'54.1%',rt:4.9,rv:126,ship:'RFBS'},
+  {r:4,title:'Манишка футбольная',shop:'GrSport',cross:false,price:'1723₽',vol:37,rev:'61,585₽',gro:'+312%',mg:'21.2%',rt:4.9,rv:571,ship:'FBO'},
+  {r:5,title:'Манишка INFIT 5шт',shop:'INFIT',cross:false,price:'1806₽',vol:29,rev:'54,393₽',gro:'+16%',mg:'21.9%',rt:5.0,rv:46,ship:'FBO'},
+  {r:6,title:'Манишка INFIT 5шт',shop:'INFIT',cross:false,price:'1806₽',vol:28,rev:'54,011₽',gro:'+300%',mg:'21.9%',rt:5.0,rv:46,ship:'FBO'},
+  {r:7,title:'Манишка футбольная',shop:'GrSport',cross:false,price:'1714₽',vol:33,rev:'53,718₽',gro:'-38%',mg:'21.2%',rt:4.9,rv:571,ship:'FBO'},
+  {r:8,title:'Манишка (Рос.произв.)',shop:'АКТИВНО-СПОРТ',cross:false,price:'1633₽',vol:34,rev:'45,486₽',gro:'+210%',mg:'21.1%',rt:4.9,rv:284,ship:'FBO'},
+  {r:9,title:'Манишка футбольная',shop:'SOCCERSHOP',cross:false,price:'485₽',vol:120,rev:'38,996₽',gro:'+60%',mg:'4.8%',rt:4.9,rv:54,ship:'FBS'},
+  {r:10,title:'Манишка (Рос.произв.)',shop:'АКТИВНО-СПОРТ',cross:false,price:'1765₽',vol:26,rev:'36,946₽',gro:'+137%',mg:'15.5%',rt:4.9,rv:284,ship:'FBS'},
+  {r:11,title:'Манишка футбольная',shop:'an003',cross:true,price:'500₽',vol:73,rev:'36,548₽',gro:'+129%',mg:'54.0%',rt:4.9,rv:126,ship:'RFBS'},
+  {r:12,title:'Манишка (Рос.произв.)',shop:'АКТИВНО-СПОРТ',cross:false,price:'1447₽',vol:29,rev:'34,557₽',gro:'+94%',mg:'22.4%',rt:4.9,rv:284,ship:'FBO'},
+  {r:13,title:'Манишка футбольная',shop:'GrSport',cross:false,price:'1726₽',vol:21,rev:'34,506₽',gro:'-54%',mg:'21.3%',rt:4.9,rv:571,ship:'FBO'},
+  {r:14,title:'Манишка футбольная',shop:'an003',cross:true,price:'510₽',vol:66,rev:'32,981₽',gro:'+100%',mg:'54.1%',rt:4.9,rv:126,ship:'RFBS'},
+  {r:15,title:'Манишка INFIT 5шт',shop:'INFIT',cross:false,price:'1806₽',vol:17,rev:'31,445₽',gro:'+750%',mg:'21.9%',rt:5.0,rv:46,ship:'FBO'},
+  {r:20,title:'Манишка спортивная Demix',shop:'Спортмастер',cross:false,price:'267₽',vol:110,rev:'29,385₽',gro:'+33%',mg:'31.8%',rt:4.9,rv:94,ship:'FBO'},
+  {r:22,title:'Манишка VAMOS 5шт',shop:'Омега Актив',cross:false,price:'2165₽',vol:13,rev:'28,453₽',gro:'+100%',mg:'16.7%',rt:5.0,rv:292,ship:'FBS'},
+  {r:27,title:'Манишка JOGEL',shop:'Прайм Спорт',cross:false,price:'788₽',vol:35,rev:'26,253₽',gro:'+192%',mg:'16.9%',rt:4.7,rv:7,ship:'FBO'},
+  {r:33,title:'Манишка спортивная Demix',shop:'Спортмастер',cross:false,price:'268₽',vol:83,rev:'22,128₽',gro:'+1560%',mg:'31.3%',rt:4.9,rv:94,ship:'FBO'},
+  {r:71,title:'Манишка футбольная 71₽',shop:'长沙三元(跨境)',cross:true,price:'71₽',vol:174,rev:'12,462₽',gro:'+100%',mg:'35.6%',rt:'-',rv:0,ship:'RFBS'},
+];
+
+// Keywords
+const KEYWORDS = [
+  {word:'футбольная форма',cn:'足球制服',exp:'38.02%',conv:'36.48%',cart:2398,heat:17818,tag:'核心词',cls:'tg-green'},
+  {word:'форма футбольная',cn:'足球制服',exp:'11.63%',conv:'10.75%',cart:1579,heat:12163,tag:'核心词',cls:'tg-green'},
+  {word:'реал мадрид',cn:'皇家马德里',exp:'3.81%',conv:'4.51%',cart:667,heat:4019,tag:'侵权风险',cls:'tg-rose'},
+  {word:'форма футбольная для мальчика',cn:'男孩足球服',exp:'3.73%',conv:'4.53%',cart:681,heat:3991,tag:'长尾词',cls:'tg-blue'},
+  {word:'футбольная форма мужская',cn:'男式足球服',exp:'3.46%',conv:'2.86%',cart:595,heat:5108,tag:'人群词',cls:'tg-purple'},
+];
+
+const CONCENTRATION = [
+  {name:'Top1',v:5},{name:'Top2-10',v:23},{name:'Top11-20',v:14.5},{name:'长尾',v:57.5}
+];
+
+// Market trend
+const TREND = [
+  {day:'D-6',sales:62,traffic:48},
+  {day:'D-5',sales:66,traffic:52},
+  {day:'D-4',sales:64,traffic:55},
+  {day:'D-3',sales:70,traffic:58},
+  {day:'D-2',sales:76,traffic:64},
+  {day:'D-1',sales:73,traffic:69},
+  {day:'今天',sales:82,traffic:74},
+];
+
+// ═══════════════════════════════════════════════════════════════════
+//  API CONFIG
+// ═══════════════════════════════════════════════════════════════════
+const API_BASE = 'http://localhost:8000/api';
+
+// 把 SQLite 整数 1/0 / 字符串 / 布尔 统一识别为真假
+function truthy(v) {
+  return v === true || v === 1 || v === '1' || v === 'True' || v === 'true';
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════════════════════════
+const state = {
+  platform: 'OZON',
+  treeByPlatform: { OZON: MOCK_TREE, WB: [] },
+  fullStats: null,
+  selectedId: '15621031',
+  activeTab: 'overview',
+  treeFilter: 'all',
+  searchQuery: '',
+  expandedNodes: new Set(['15621031']),
+  charts: {},
+  isRealData: false,
+  testPool: new Set(),    // 已加入测品池的 category_id
+  watchPool: new Set(),   // 已加入风险观察池的 category_id
+  agentDiagnosis: {},     // AI 诊断结果缓存，key=`${platform}:${category_id}`
+  ollamaStatus: null,     // { ollama:'up'/'down', available_models: [...] }
+  overviewData: null,     // /api/dashboard/overview 返回的数据
+};
+
+// ═══════════════════════════════════════════════════════════════════
+//  TREE HELPERS
+// ═══════════════════════════════════════════════════════════════════
+function buildTreeFromFlat(rows) {
+  const map = {};
+  rows.forEach(r => {
+    map[r.category_id] = {
+      id: r.category_id,
+      pid: r.parent_id,
+      level: parseInt(r.level),
+      cn: r.cn_title || r.category_id,
+      ru: r.ru_title || '',
+      en: r.en_title || '',
+      crossBorder: truthy(r.cross_border_sellable),
+      disabled: truthy(r.disabled),
+      cbFee: r.cb_fbp_fee_range || '',
+      // 来自 API 的当日经营指标（snapshot），如果有就 merge
+      revenue: r.revenue,
+      sales: r.sales,
+      growth: r.revenue_growth_rate != null ? (r.revenue_growth_rate * 100).toFixed(1) + '%' : null,
+      cross: r.cross_border_share != null ? (r.cross_border_share * 100).toFixed(1) + '%' : null,
+      risk: r.return_rate != null ? (r.return_rate * 100).toFixed(1) + '%' : null,
+      score: r.opportunity_score != null ? Number(r.opportunity_score) : undefined,
+      children: [],
+    };
+  });
+  const roots = [];
+  rows.forEach(r => {
+    const node = map[r.category_id];
+    if (!node) return;
+    const parent = map[r.parent_id];
+    if (parent) parent.children.push(node);
+    else roots.push(node);
+  });
+  return roots;
+}
+
+function findNode(nodes, id) {
+  for (const n of nodes) {
+    if (n.id === id) return n;
+    if (n.children) {
+      const f = findNode(n.children, id);
+      if (f) return f;
+    }
+  }
+  return null;
+}
+
+function getPath(nodes, id, path = []) {
+  for (const n of nodes) {
+    const np = [...path, n];
+    if (n.id === id) return np;
+    if (n.children) {
+      const f = getPath(n.children, id, np);
+      if (f) return f;
+    }
+  }
+  return null;
+}
+
+function expandAncestors(id) {
+  const path = getPath(currentTree(), id, []);
+  if (path) path.forEach(n => state.expandedNodes.add(n.id));
+}
+
+function currentTree() {
+  return state.treeByPlatform[state.platform] || [];
+}
+
+function levelLabel(level) {
+  return level === 1 ? '一级方向' : level === 2 ? '二级赛道' : '三级选品';
+}
+
+function scoreColor(score) {
+  if (!score) return 'b-gray';
+  if (score >= 75) return 'b-green';
+  if (score >= 60) return 'b-amber';
+  return 'b-rose';
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  RENDER: SIDEBAR
+// ═══════════════════════════════════════════════════════════════════
+function renderSidebar() {
+  const tree = currentTree();
+  const q = state.searchQuery.trim().toLowerCase();
+  const filterActive = state.treeFilter && state.treeFilter !== 'all';
+
+  let visibleSet = null;
+  if (q || filterActive) {
+    visibleSet = new Set();
+    function check(node, ancestors) {
+      const searchHit = !q || (node.cn || '').toLowerCase().includes(q) || (node.ru || '').toLowerCase().includes(q);
+      const filterHit = !filterActive || matchTreeFilter(node);
+      if (searchHit && filterHit) {
+        visibleSet.add(node.id);
+        ancestors.forEach(a => visibleSet.add(a.id));
+      }
+      if (node.children) node.children.forEach(c => check(c, [...ancestors, node]));
+    }
+    tree.forEach(n => check(n, []));
+  }
+
+  function renderNode(node, depth) {
+    if (visibleSet && !visibleSet.has(node.id)) return '';
+    const active = state.selectedId === node.id;
+    const hasChildren = node.children && node.children.length > 0;
+    const expanded = state.expandedNodes.has(node.id) || (visibleSet && hasChildren);
+    const padLeft = 10 + depth * 12;
+    const ruShort = (node.ru || '').slice(0, 22);
+    let html = `<button class="node ${active?'active':''}" style="padding-left:${padLeft}px" onclick="selectNode('${node.id}',event)">
+      <span style="min-width:0;flex:1">
+        <span class="nm">${escapeHtml(node.cn)}</span>
+        ${ruShort ? `<span class="ru">${escapeHtml(ruShort)}</span>` : ''}
+      </span>
+      <span class="node-lvl">L${node.level}</span>
+    </button>`;
+    if (hasChildren) {
+      html += `<div class="children ${expanded?'open':''}">`;
+      const children = node.children.slice(0, q ? 200 : 80);
+      html += children.map(c => renderNode(c, depth + 1)).join('');
+      if (node.children.length > 80 && !q) {
+        html += `<div style="padding:6px 12px;font-size:11px;color:var(--muted);font-style:italic">...还有 ${node.children.length - 80} 个子类目</div>`;
+      }
+      html += `</div>`;
+    }
+    return html;
+  }
+
+  document.getElementById('tree-container').innerHTML = tree.map(n => renderNode(n, 0)).join('');
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  RENDER: HEADER + KPI
+// ═══════════════════════════════════════════════════════════════════
+function renderHeader() {
+  const tree = currentTree();
+  const node = findNode(tree, state.selectedId) || tree[0];
+  if (!node) return;
+
+  // 总览模式：显示中性宏观文案，隐藏类目相关 badges
+  if (state.activeTab === 'overview') {
+    document.getElementById('breadcrumb').innerHTML =
+      `<span class="current">总览 · 今日全市场</span>`;
+    document.getElementById('page-title').textContent = '经营驾驶舱';
+    document.getElementById('score-badge').style.display = 'none';
+    const lvlB = document.getElementById('level-badge');
+    lvlB.textContent = '宏观视图';
+    lvlB.className = 'badge b-green';
+    lvlB.style.display = '';
+    document.getElementById('cb-badge').style.display = 'none';
+    document.getElementById('page-meta').textContent =
+      '默认看全市场宏观状态，左侧选择类目进入详情';
+    return;
+  }
+
+  const path = getPath(tree, node.id, []) || [node];
+
+  document.getElementById('breadcrumb').innerHTML = path.map((p, i) =>
+    `<span class="${i === path.length - 1 ? 'current' : ''}">${escapeHtml(p.cn)}</span>` +
+    (i < path.length - 1 ? '<span class="sep">›</span>' : '')
+  ).join('');
+
+  document.getElementById('page-title').textContent = node.cn;
+  const scoreBadge = document.getElementById('score-badge');
+  if (node.score) {
+    scoreBadge.textContent = `机会分 ${node.score}`;
+    scoreBadge.className = `badge ${scoreColor(node.score)}`;
+    scoreBadge.style.display = '';
+  } else { scoreBadge.style.display = 'none'; }
+
+  const lvlB = document.getElementById('level-badge');
+  lvlB.textContent = levelLabel(node.level);
+  lvlB.className = 'badge b-gray';
+  lvlB.style.display = '';
+
+  const cbB = document.getElementById('cb-badge');
+  if (node.crossBorder) { cbB.textContent = '✓ 跨境可售'; cbB.style.display = ''; }
+  else { cbB.style.display = 'none'; }
+
+  document.getElementById('page-meta').textContent =
+    `${node.ru || ''} · 基于类目数据、前100商家、SKU关键词流量输出选品/广告/视觉建议`;
+}
+
+function renderKpi() {
+  const node = findNode(currentTree(), state.selectedId);
+  if (!node) return;
+  const kpis = [
+    { ic:'🗂️', tone:'blue', lbl:'类目树规模', val: state.isRealData ? `${state.fullStats.l1}/${state.fullStats.l2}/${state.fullStats.l3}` : '27/600/9000', sub:'一级/二级/三级结构' },
+    { ic:'💰', tone:'green', lbl:'当前销售额', val: node.sales || '—', sub:`${node.cn} · ${levelLabel(node.level)}` },
+    { ic:'📈', tone:'green', lbl:'当前增长', val: node.growth || '—', sub:'多日导入后显示7/30天趋势' },
+    { ic:'🌐', tone:'blue', lbl:'跨境份额', val: node.cross || '—', sub:'判断中国卖家进入友好度' },
+    { ic:'⚠️', tone: (String(node.risk).includes('55') ? 'rose' : 'amber'), lbl:'退货风险', val: node.risk || '—', sub:'服装类尤其关注尺码售后' },
+  ];
+  document.getElementById('kpi-grid').innerHTML = kpis.map(k => `
+    <div class="kpi-card">
+      <div class="kpi-top">
+        <div class="kpi-icon ${k.tone}">${k.ic}</div>
+        <div class="kpi-arrow">↗</div>
+      </div>
+      <div class="kpi-label">${k.lbl}</div>
+      <div class="kpi-value">${k.val}</div>
+      <div class="kpi-sub">${k.sub}</div>
+    </div>
+  `).join('');
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  RENDER: TAB MARKET
+// ═══════════════════════════════════════════════════════════════════
+function renderMarketTab() {
+  const node = findNode(currentTree(), state.selectedId);
+  if (!node) return;
+  const LOGIC = {
+    1: { t:'一级类目：判断大方向', d:'27个一级类目先不看细节，先看市场体量、增长、跨境友好度和风险。', f:['市场容量','增长趋势','跨境份额','正增长二级数量'] },
+    2: { t:'二级类目：筛选赛道', d:'600个二级类目用来判断这个赛道下面有没有足够多的三级机会。', f:['高机会三级数量','赛道增长','退货风险','价格带空间'] },
+    3: { t:'三级类目：决定选品', d:'三级才是真正能上架、投广告、做主图的单位。这一页输出"能不能上、怎么测"的决策。', f:['市场规模','增长率','跨境份额','退货风险'] },
+  };
+  const lg = LOGIC[node.level];
+
+  // L3: 显示选品决策卡，不显示空的"下级机会榜"
+  if (node.level === 3) {
+    document.getElementById('tab-market').innerHTML = renderL3DecisionPanel(node, lg);
+    setTimeout(() => createTrendChart(), 10);
+    return;
+  }
+
+  // L1/L2: 保持原有的下钻逻辑
+  const childRows = node.children || [];
+  const opportunityList = childRows;
+
+  document.getElementById('tab-market').innerHTML = `
+    <div class="card">
+      <div class="card-title"><span class="ic">📚</span> ${lg.t}</div>
+      <div class="card-desc">${lg.d}</div>
+      <div class="focus-grid">
+        ${lg.f.map((f,i) => `
+          <div class="focus-card">
+            <div class="focus-num">${i+1}</div>
+            <div class="focus-t">${f}</div>
+            <div class="focus-d">当前层级重点关注指标</div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+
+    <div class="g-2">
+      <div class="card">
+        <div class="card-title"><span class="ic">📈</span> 趋势雷达</div>
+        <div class="card-desc">多天数据导入后，自动显示真实趋势</div>
+        <div style="height:240px"><canvas id="chart-trend"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title"><span class="ic">📊</span> 下级类目机会分</div>
+        <div class="card-desc">点击下级类目继续穿透</div>
+        <div style="height:240px"><canvas id="chart-subcat"></canvas></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:18px">
+      <div class="card-head">
+        <div>
+          <div class="card-title"><span class="ic">🎯</span> 跨境机会矩阵</div>
+          <div class="card-desc">气泡大小 ≈ 市场规模 · 右上象限 = 高增长 + 高跨境渗透</div>
+        </div>
+        <span class="badge b-outline">示例数据</span>
+      </div>
+      <div style="height:340px"><canvas id="chart-bubble"></canvas></div>
+    </div>
+
+    ${opportunityList.length ? `
+    <div class="card" style="margin-top:18px">
+      <div class="card-title"><span class="ic">⬆️</span> ${node.level === 3 ? '同级三级机会对比' : '下级类目机会榜'}</div>
+      <div class="card-desc">前端核心不是平铺9000个类目，而是逐层筛选</div>
+      <div style="margin-top:14px">
+        ${opportunityList.slice(0,6).map((it, i) => {
+          const inPool = state.testPool.has(it.id);
+          return `
+          <div class="opp" role="button" tabindex="0" onclick="selectNode('${it.id}')">
+            <div class="opp-top">
+              <div class="opp-left">
+                <div class="opp-rank">${i+1}</div>
+                <div>
+                  <div class="opp-nm">${escapeHtml(it.cn)}</div>
+                  <div class="opp-ru">${escapeHtml(it.ru || '')}</div>
+                </div>
+              </div>
+              <div>
+                <div class="opp-sc">${it.score || '—'}</div>
+                <div class="opp-sc-lbl">机会分</div>
+              </div>
+            </div>
+            <div class="opp-grid">
+              <div><div class="opp-lbl">销售额</div><div class="opp-val">${it.sales || '—'}</div></div>
+              <div><div class="opp-lbl">增长</div><div class="opp-val up">${it.growth || '—'}</div></div>
+              <div><div class="opp-lbl">跨境</div><div class="opp-val">${it.cross || '—'}</div></div>
+              <div><div class="opp-lbl">退货</div><div class="opp-val">${it.risk || '—'}</div></div>
+            </div>
+            <div class="progress"><div class="progress-bar" style="width:${Math.max(4, Math.min(100, it.score || 0))}%"></div></div>
+            <div class="board-actions" onclick="event.stopPropagation()">
+              <button class="pool-pill ${inPool ? 'added' : 'primary'}" onclick="addToTestPool('${it.id}')">${inPool ? '✓ 在测品池' : '+ 测品池'}</button>
+              <button class="pool-pill primary" onclick="viewCompetitor('${it.id}')">→ 竞品</button>
+              <button class="pool-pill primary" onclick="viewKeyword('${it.id}')">→ 关键词</button>
+            </div>
+          </div>
+          `;
+        }).join('')}
+      </div>
+    </div>` : ''}
+  `;
+
+  setTimeout(() => {
+    createTrendChart();
+    createSubcatChart(opportunityList);
+    createBubbleChart();
+  }, 10);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  RENDER: TAB COMPETITOR
+// ═══════════════════════════════════════════════════════════════════
+async function renderCompetitorTab() {
+  const node = findNode(currentTree(), state.selectedId);
+
+  if (!node || node.level !== 3) {
+    document.getElementById('tab-competitor').innerHTML = renderL3Placeholder({
+      icon: '🏪',
+      tabName: '竞品深度',
+      desc: 'Top100 商家、品牌格局、价格带和单品销售数据需要绑定到具体的三级类目',
+    });
+    return;
+  }
+
+  // 先渲染 loading 态，再异步请求
+  document.getElementById('tab-competitor').innerHTML = `
+    <div class="scope-header category">
+      <span style="font-size:14px">🏪</span>
+      <span class="scope-label">竞品深度 · ${escapeHtml(node.cn)}</span>
+      <span class="scope-detail">${escapeHtml(node.ru || '')}</span>
+    </div>
+    <div class="placeholder-card" style="padding:40px;text-align:center">
+      <div style="font-size:28px;margin-bottom:12px">⏳</div>
+      <div style="font-weight:600;color:var(--muted)">正在加载竞品数据…</div>
+    </div>`;
+
+  let data;
+  try {
+    const resp = await fetch(`${API_BASE}/categories/${node.id}/competitors?platform=${state.platform}`);
+    const j = await resp.json();
+    data = j.success ? j.data : null;
+  } catch (_) { data = null; }
+
+  // 若切换了类目，当前渲染不再适用
+  if (state.selectedId !== node.id) return;
+
+  if (!data || data.data_status === 'empty') {
+    document.getElementById('tab-competitor').innerHTML = `
+      <div class="scope-header category">
+        <span style="font-size:14px">🏪</span>
+        <span class="scope-label">竞品深度 · ${escapeHtml(node.cn)}</span>
+        <span class="scope-detail">${escapeHtml(node.ru || '')}</span>
+        <span class="scope-tag demo">暂无数据</span>
+      </div>
+      <div class="placeholder-card">
+        <div class="placeholder-icon">📦</div>
+        <div class="placeholder-title">当前三级类目暂无竞品数据</div>
+        <div class="placeholder-desc">
+          请先导入该类目的
+          <code style="background:#f1f5f9;padding:2px 6px;border-radius:4px;font-family:Consolas,monospace">seller_top100_daily</code>
+          数据，再查看 Top100 商家、价格带、品牌格局。
+        </div>
+      </div>`;
+    return;
+  }
+
+  const prods = data.top_products || [];
+  const brands = data.brand_share || [];
+  const ms = data.mini_stats || {};
+  const fmtRub = v => v == null ? '—' : (v >= 1e6 ? (v / 1e6).toFixed(1) + 'M₽' : v >= 1e3 ? (v / 1e3).toFixed(0) + 'K₽' : Math.round(v) + '₽');
+
+  document.getElementById('tab-competitor').innerHTML = `
+    <div class="scope-header category">
+      <span style="font-size:14px">🏪</span>
+      <span class="scope-label">竞品深度 · ${escapeHtml(node.cn)}</span>
+      <span class="scope-detail">三级类目 Top100 商品 · 品牌格局</span>
+      <span class="scope-tag real">✓ 真实数据 · ${escapeHtml(data.snapshot_date || '')}</span>
+    </div>
+
+    <div class="mini-row">
+      <div class="mini-stat"><div class="mini-v">${fmtRub(ms.avg_price)}</div><div class="mini-l">品类均价</div></div>
+      <div class="mini-stat"><div class="mini-v">${ms.product_count || 0}</div><div class="mini-l">商品数</div></div>
+      <div class="mini-stat"><div class="mini-v">${fmtRub(ms.top10_revenue)}</div><div class="mini-l">Top10 销售额</div></div>
+      <div class="mini-stat"><div class="mini-v">${brands.length}</div><div class="mini-l">品牌数</div></div>
+    </div>
+
+    ${brands.length > 0 ? `
+    <div class="card">
+      <div class="card-title"><span class="ic">🏷️</span> 品牌市场份额（Top 10）</div>
+      <div style="height:260px"><canvas id="chart-brand"></canvas></div>
+    </div>` : ''}
+
+    <div class="card">
+      <div class="card-title"><span class="ic">📋</span> Top ${Math.min(prods.length, 50)} 商品列表</div>
+      <div class="card-desc">按销售额排序</div>
+      <div class="t-wrap">
+        <table>
+          <thead>
+            <tr><th>排名</th><th>商品标题</th><th>品牌/店铺</th><th>售价</th><th>月销量</th><th>月销售额</th><th>评分</th></tr>
+          </thead>
+          <tbody>
+            ${prods.slice(0, 50).map(p => {
+              const rc = p.rank_no === 1 ? 'r1' : p.rank_no === 2 ? 'r2' : p.rank_no === 3 ? 'r3' : 'rn';
+              return `<tr>
+                <td><span class="rnk ${rc}">${p.rank_no || '—'}</span></td>
+                <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(p.title || p.product_title || '—')}</td>
+                <td>${escapeHtml(p.brand || p.seller_name || '—')}</td>
+                <td><strong>${p.price ? Math.round(p.price) + '₽' : '—'}</strong></td>
+                <td>${p.sales_volume != null ? p.sales_volume.toLocaleString() : '—'}</td>
+                <td>${fmtRub(p.revenue)}</td>
+                <td>${p.rating ? p.rating + '⭐' : '—'}</td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  if (brands.length > 0) {
+    setTimeout(() => {
+      const maxRev = Math.max(...brands.map(b => b.total_revenue || 0));
+      createChart('chart-brand', {
+        type: 'bar',
+        data: {
+          labels: brands.map(b => (b.brand || '未知').slice(0, 10)),
+          datasets: [{
+            label: '销售额',
+            data: brands.map(b => b.total_revenue || 0),
+            backgroundColor: 'rgba(16,185,129,.6)',
+            borderRadius: 6,
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { x: { ticks: { callback: v => fmtRub(v) }, grid: { color: '#f1f5f9' } }, y: { grid: { display: false } } }
+        }
+      });
+    }, 10);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  RENDER: TAB KEYWORD
+// ═══════════════════════════════════════════════════════════════════
+async function renderKeywordTab() {
+  const node = findNode(currentTree(), state.selectedId);
+
+  if (!node || node.level !== 3) {
+    document.getElementById('tab-keyword').innerHTML = renderL3Placeholder({
+      icon: '🔍',
+      tabName: '关键词流量',
+      desc: '关键词只用于具体单品的标题、广告和主图。一级/二级类目下关键词跨度太大，没有运营意义',
+    });
+    return;
+  }
+
+  document.getElementById('tab-keyword').innerHTML = `
+    <div class="scope-header category">
+      <span style="font-size:14px">🔍</span>
+      <span class="scope-label">关键词流量 · ${escapeHtml(node.cn)}</span>
+      <span class="scope-detail">${escapeHtml(node.ru || '')}</span>
+    </div>
+    <div class="placeholder-card" style="padding:40px;text-align:center">
+      <div style="font-size:28px;margin-bottom:12px">⏳</div>
+      <div style="font-weight:600;color:var(--muted)">正在加载关键词数据…</div>
+    </div>`;
+
+  let data;
+  try {
+    const resp = await fetch(`${API_BASE}/categories/${node.id}/keywords?platform=${state.platform}`);
+    const j = await resp.json();
+    data = j.success ? j.data : null;
+  } catch (_) { data = null; }
+
+  if (state.selectedId !== node.id) return;
+
+  if (!data || data.data_status === 'empty') {
+    document.getElementById('tab-keyword').innerHTML = `
+      <div class="scope-header category">
+        <span style="font-size:14px">🔍</span>
+        <span class="scope-label">关键词流量 · ${escapeHtml(node.cn)}</span>
+        <span class="scope-detail">${escapeHtml(node.ru || '')}</span>
+        <span class="scope-tag demo">暂无数据</span>
+      </div>
+      <div class="placeholder-card">
+        <div class="placeholder-icon">📝</div>
+        <div class="placeholder-title">当前三级类目暂无关键词数据</div>
+        <div class="placeholder-desc">
+          请先导入
+          <code style="background:#f1f5f9;padding:2px 6px;border-radius:4px;font-family:Consolas,monospace">sku_keyword_daily</code>
+          或
+          <code style="background:#f1f5f9;padding:2px 6px;border-radius:4px;font-family:Consolas,monospace">category_keyword_daily</code>
+          数据，再生成核心词、长尾词和广告建议。
+          <br><br>
+          <span style="color:var(--muted);font-size:12px">直接套用其他类目的关键词会严重误导标题和广告设置</span>
+        </div>
+      </div>`;
+    return;
+  }
+
+  const catKws = data.category_keywords || [];
+  const skuKws = data.sku_keywords || [];
+  const allKws = catKws.length > 0 ? catKws : skuKws;
+
+  document.getElementById('tab-keyword').innerHTML = `
+    <div class="scope-header category">
+      <span style="font-size:14px">🔍</span>
+      <span class="scope-label">关键词流量 · ${escapeHtml(node.cn)}</span>
+      <span class="scope-detail">用于标题、广告、主图场景</span>
+      <span class="scope-tag real">✓ 真实数据 · ${escapeHtml(data.snapshot_date || '')}</span>
+    </div>
+
+    <div class="card">
+      <div class="card-head" style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:10px">
+        <div>
+          <div class="card-title"><span class="ic">🔍</span> 关键词流量池（${allKws.length} 个）</div>
+          <div class="card-desc">核心词优先写进标题前 40 字符，长尾词用于广告和 SEO</div>
+        </div>
+      </div>
+      <div class="t-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>关键词</th>
+              ${catKws.length > 0 ? '<th>搜索量</th><th>点击量</th><th>转化率</th>' : '<th>曝光贡献</th><th>搜索热度</th>'}
+            </tr>
+          </thead>
+          <tbody>
+            ${allKws.slice(0, 50).map(k => `
+              <tr>
+                <td><strong>${escapeHtml(k.keyword || k.word || '—')}</strong></td>
+                ${catKws.length > 0
+                  ? `<td>${k.search_volume != null ? k.search_volume.toLocaleString() : '—'}</td>
+                     <td>${k.click_count != null ? k.click_count.toLocaleString() : '—'}</td>
+                     <td>${k.conversion_rate != null ? (k.conversion_rate * 100).toFixed(1) + '%' : '—'}</td>`
+                  : `<td>${k.impression_contribution != null ? (k.impression_contribution * 100).toFixed(1) + '%' : '—'}</td>
+                     <td>${k.search_heat != null ? k.search_heat.toLocaleString() : '—'}</td>`
+                }
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  RENDER: TAB STRATEGY
+// ═══════════════════════════════════════════════════════════════════
+function renderStrategyTab() {
+  const node = findNode(currentTree(), state.selectedId);
+  const fallbackText = {
+    1: '先不要直接看9000个三级类目，先从该一级下筛出高增长、低退货、跨境份额高的二级赛道。',
+    2: '该层级适合判断赛道是否值得深挖：重点看下面有多少个三级类目同时满足增长、低退货、跨境友好。',
+    3: '当前已进入具体选品层：下一步必须结合Top100商家、关键词流量、价格带和评论门槛判断能不能上。',
+  }[node.level] || '';
+
+  const key = `${state.platform}:${node.id}`;
+  const diag = state.agentDiagnosis[key];
+
+  // ── AI 卡片内容：根据状态切换 ──
+  let aiCardBody = '';
+  if (!diag) {
+    // 未生成 → 显示按钮
+    aiCardBody = `
+      <div class="ai-section" style="text-align:center;padding:24px 14px">
+        <p style="margin-bottom:14px;color:#cbd5e1">
+          点击下方按钮，由本地 <strong style="color:#6ee7b7">qwen3</strong> 模型根据该类目的真实数据生成专属诊断
+        </p>
+        <button onclick="generateDiagnosis(false)"
+                style="background:#10b981;color:white;border:none;padding:10px 22px;border-radius:10px;
+                       font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">
+          🤖 调用 qwen3 生成诊断
+        </button>
+        <div style="margin-top:12px;font-size:11px;color:#94a3b8">
+          首次约 30-60 秒（模型加载到 VRAM），之后秒回
+        </div>
+      </div>
+      <div class="ai-section">
+        <div class="ai-t ai-amber">💡 通用建议（未启用 AI 前）</div>
+        <p>${escapeHtml(fallbackText)}</p>
+      </div>`;
+  } else if (diag.loading) {
+    aiCardBody = `
+      <div class="ai-section" style="text-align:center;padding:30px 14px">
+        <div style="width:32px;height:32px;border:3px solid rgba(110,231,183,.3);
+                    border-top-color:#6ee7b7;border-radius:50%;
+                    animation:spin .8s linear infinite;margin:0 auto 14px"></div>
+        <p style="color:#cbd5e1;font-weight:600">qwen3 正在分析 ${escapeHtml(node.cn)}...</p>
+        <p style="color:#94a3b8;font-size:11px;margin-top:6px">本地 Ollama 调用，请耐心等待</p>
+      </div>`;
+  } else if (diag.error) {
+    aiCardBody = `
+      <div class="ai-section" style="background:rgba(239,68,68,.15);border-color:rgba(239,68,68,.3)">
+        <div class="ai-t ai-rose">❌ 调用失败</div>
+        <p style="color:#fca5a5;margin-bottom:12px">${escapeHtml(diag.error)}</p>
+        <button onclick="generateDiagnosis(true)"
+                style="background:#ef4444;color:white;border:none;padding:7px 14px;border-radius:8px;
+                       font-size:11px;font-weight:700;cursor:pointer;font-family:inherit">
+          重试
+        </button>
+      </div>`;
+  } else if (diag.data) {
+    // ── 真实 LLM 输出 ──
+    const d = diag.data;
+    const lvlColor = (d.opportunity_level || '').startsWith('A') ? 'ai-green'
+                   : d.opportunity_level === 'B' ? 'ai-amber' : 'ai-rose';
+    const sec = diag.duration ? Math.round(diag.duration / 1000) + 's' : '';
+    aiCardBody = `
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:11px;color:#94a3b8;flex-wrap:wrap">
+        <span style="background:rgba(110,231,183,.15);color:#6ee7b7;padding:2px 9px;border-radius:20px;font-weight:600">
+          ${escapeHtml(diag.model || 'qwen3')}
+        </span>
+        ${diag.cached ? '<span style="color:#fcd34d">📋 来自缓存</span>'
+                      : `<span>⚡ 实时生成 ${sec}</span>`}
+        <button onclick="generateDiagnosis(true)"
+                style="margin-left:auto;background:transparent;color:#94a3b8;border:1px solid rgba(255,255,255,.15);
+                       padding:3px 9px;border-radius:14px;font-size:10px;cursor:pointer;font-family:inherit">
+          ↻ 重新生成
+        </button>
+      </div>
+
+      <div class="ai-section">
+        <div class="ai-t ${lvlColor}">✨ 核心结论 · ${escapeHtml(d.opportunity_level || '?')}</div>
+        <p>${escapeHtml(d.conclusion || '—')}</p>
+      </div>
+
+      ${Array.isArray(d.key_reasons) && d.key_reasons.length ? `
+      <div class="ai-section">
+        <div class="ai-t ai-green">🔍 关键原因</div>
+        <ul style="list-style:none;padding-left:0;margin:0">
+          ${d.key_reasons.map(x => `<li style="font-size:12px;color:#cbd5e1;padding:3px 0;padding-left:12px;position:relative">
+            <span style="position:absolute;left:0;color:#6ee7b7">›</span>${escapeHtml(x)}
+          </li>`).join('')}
+        </ul>
+      </div>` : ''}
+
+      ${Array.isArray(d.suitable_for) && d.suitable_for.length ? `
+      <div class="ai-section">
+        <div class="ai-t ai-green">✅ 适合</div>
+        <p>${d.suitable_for.map(x => escapeHtml(x)).join(' · ')}</p>
+      </div>` : ''}
+
+      ${Array.isArray(d.not_suitable_for) && d.not_suitable_for.length ? `
+      <div class="ai-section">
+        <div class="ai-t ai-amber">⊘ 不适合</div>
+        <p>${d.not_suitable_for.map(x => escapeHtml(x)).join(' · ')}</p>
+      </div>` : ''}
+
+      ${Array.isArray(d.risk_points) && d.risk_points.length ? `
+      <div class="ai-section">
+        <div class="ai-t ai-rose">⚠️ 风险点</div>
+        <ul style="list-style:none;padding-left:0;margin:0">
+          ${d.risk_points.map(x => `<li style="font-size:12px;color:#cbd5e1;padding:3px 0;padding-left:12px;position:relative">
+            <span style="position:absolute;left:0;color:#fca5a5">›</span>${escapeHtml(x)}
+          </li>`).join('')}
+        </ul>
+      </div>` : ''}
+
+      ${Array.isArray(d.next_actions) && d.next_actions.length ? `
+      <div class="ai-section">
+        <div class="ai-t ai-green">🎯 下一步动作</div>
+        <ul style="list-style:none;padding-left:0;margin:0">
+          ${d.next_actions.map((x, i) => `<li style="font-size:12px;color:#cbd5e1;padding:3px 0;padding-left:18px;position:relative">
+            <span style="position:absolute;left:0;color:#6ee7b7;font-weight:700">${i+1}.</span>${escapeHtml(x)}
+          </li>`).join('')}
+        </ul>
+      </div>` : ''}`;
+  }
+
+  document.getElementById('tab-strategy').innerHTML = `
+    <div class="g-13">
+      <div>
+        <div class="ai-card">
+          <div class="card-title"><span class="ic">🤖</span> AI 类目诊断</div>
+          <div class="card-desc">本地 Ollama 调用 · 数据驱动 · 不编造</div>
+          ${aiCardBody}
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span class="ic">📉</span> 高销售额但高风险</div>
+          <div class="card-desc">防止被大盘误导，优先排除高退货/负增长类目</div>
+          ${[
+            {nm:'牛仔裤',ru:'Джинсы',sales:'5.50B ₽',gro:'-10%',rt:'55.17%',rs:'退货高 + 尺码风险'},
+            {nm:'夹克',ru:'Куртка',sales:'3.97B ₽',gro:'-36%',rt:'44.16%',rs:'季节波动 + 库存压力'},
+            {nm:'裤子',ru:'Брюки',sales:'5.83B ₽',gro:'+1%',rt:'41.26%',rs:'大盘大但售后重'},
+            {nm:'连衣裙',ru:'Платье',sales:'3.93B ₽',gro:'+17%',rt:'41.14%',rs:'款式偏好分散'},
+          ].map(r => `
+            <div class="risk-card">
+              <div class="risk-top">
+                <div>
+                  <div class="risk-name">${r.nm}</div>
+                  <div class="risk-ru">${r.ru}</div>
+                </div>
+                <span class="risk-rt">退货 ${r.rt}</span>
+              </div>
+              <div class="risk-grid">
+                <div><div class="risk-lbl">销售额</div><div class="risk-val">${r.sales}</div></div>
+                <div><div class="risk-lbl">增长</div><div class="risk-val down">${r.gro}</div></div>
+                <div><div class="risk-lbl">原因</div><div class="risk-val">${r.rs}</div></div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span class="ic">🧭</span> 每日运营工作流</div>
+        <div class="card-desc">把三级类目系统变成每天可执行的动作</div>
+        <div style="display:grid;gap:10px;margin-top:14px">
+          ${[
+            ['👑','一级方向池','27个一级类目只看大盘方向，锁定增长行业'],
+            ['📊','二级赛道池','从600个二级里筛选高增长、低售后的赛道'],
+            ['🎯','三级测品池','从9000个三级里找到具体可上架品类'],
+            ['🏪','竞品拆解池','Top100商家看价格、评论、集中度和广告压力'],
+            ['🤖','AI动作池','自动输出选品、标题、广告词、主图和预警建议'],
+          ].map(([ic,t,d]) => `
+            <div class="wf-card">
+              <div class="wf-icon">${ic}</div>
+              <div class="wf-t">${t}</div>
+              <div class="wf-d">${d}</div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:18px">
+      <div class="card-title"><span class="ic">📚</span> 战略洞察 · 选品建议</div>
+      <div class="card-desc">基于数据分析的外贸运营策略</div>
+      <div class="g-2" style="margin-top:14px">
+        <div class="insight ok">
+          <h4>✅ 重点进入机会品类</h4>
+          <ul>
+            <li>短裤（Шорты）：+71%增速，市场18.3亿₽，跨境12%，旺季系数1.88</li>
+            <li>T恤（Футболка）：+26%增速，35.5亿超大市场，跨境11%</li>
+            <li>Polo衫：+39%增速，11.3亿₽，跨境10.5%，旺季系数1.28</li>
+            <li>服装套装：+30%增速，23.7亿₽，跨境24.85%（最高）</li>
+            <li>遮阳帽（Панама）：+123%爆发，跨境28.5%，旺季系数2.32</li>
+            <li>棒球帽（Бейсболка）：+25%，跨境21.9%，旺季系数2.31</li>
+            <li>泳衣：+30%，12.7亿₽，跨境12.5%，夏季旺季品类</li>
+          </ul>
+        </div>
+        <div class="insight">
+          <h4>⚡ 运动马甲跨境切入策略</h4>
+          <ul>
+            <li>定价：494–510₽ 低价段，对标an003，毛利可达54%</li>
+            <li>本土卖家主打1400–2000₽，低价段竞争少，空间大</li>
+            <li>多变体：18+ SKU策略（参考INFIT），提升流量覆盖</li>
+            <li>物流：FBO优先 → 提升搜索排名权重</li>
+            <li>广告：初期控制在5–8%广告费用占比</li>
+            <li>评论建设：积累100+条4.9星评价是核心壁垒</li>
+            <li>时机：3–4月备货，5–7月旺季冲量（系数1.04+）</li>
+          </ul>
+        </div>
+        <div class="insight warn">
+          <h4>⚠️ 规避风险品类</h4>
+          <ul>
+            <li>夹克（Куртка）：-36%大幅下滑，淡季系数0.72</li>
+            <li>牛仔裤：-10%下滑，竞争激烈，利润极薄</li>
+            <li>羽绒服/大衣：季节性极强，淡季系数0.28–0.41</li>
+            <li>高价位段（1500–2000₽）：本土品牌垄断，跨境难突围</li>
+            <li>退货率&gt;45%品类：夹克44%、大衣63%，资金占用大</li>
+            <li>竞争集中度&gt;35%品类（头部吃光流量，新品难起量）</li>
+          </ul>
+        </div>
+        <div class="insight">
+          <h4>📦 选品量化筛选标准</h4>
+          <ul>
+            <li>毛利率目标：跨境 ≥30%（运动马甲可达54%）</li>
+            <li>品类增速：≥20%，优先≥50%爆发品类</li>
+            <li>跨境卖家份额：≥10%（验证可进入性）</li>
+            <li>退货取消率：≤25%（降低资金风险）</li>
+            <li>品牌转化集中度：≤30%（头部不过于垄断）</li>
+            <li>旺季系数：≥1.2（季节性助力冲量）</li>
+          </ul>
+        </div>
+        <div class="insight ok">
+          <h4>🚀 新品快速起量路径</h4>
+          <ul>
+            <li>首批：3–5个颜色变体，低于均价20–30%切入</li>
+            <li>物流：FBO入莫斯科仓，次日达提升转化</li>
+            <li>广告：开启自动广告+品类定向，预算5–8%</li>
+            <li>主图：高饱和色实拍+白底，点击率差异显著</li>
+            <li>Q&A：提前布局5–10条常见问题</li>
+            <li>节奏：第1月测款 → 第2月补货 → 第3月冲销量</li>
+          </ul>
+        </div>
+        <div class="insight danger">
+          <h4>🎯 竞争格局研判</h4>
+          <ul>
+            <li>运动马甲：中等竞争（251卖家/43品牌），可进入</li>
+            <li>INFIT 18SKU占24%份额，АКТИВНО 24SKU占20%</li>
+            <li>an003已验证：低价跨境模式跑通，毛利高达54%</li>
+            <li>新品爆发：2026年新上架产品增速300%–2000%</li>
+            <li>评分门槛：4.9星基准，需主动维护售后</li>
+            <li>Ozone平台：俄最大电商，月活1亿+，2024 GMV超3000亿₽</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  CHARTS
+// ═══════════════════════════════════════════════════════════════════
+function destroyChart(id) {
+  if (state.charts[id]) { state.charts[id].destroy(); delete state.charts[id]; }
+}
+
+function createChart(id, config) {
+  destroyChart(id);
+  const el = document.getElementById(id);
+  if (!el) return;
+  state.charts[id] = new Chart(el, config);
+}
+
+function setChartDefaults() {
+  Chart.defaults.color = '#64748b';
+  Chart.defaults.borderColor = '#e8ede8';
+  Chart.defaults.font.family = "'PingFang SC','Microsoft YaHei',sans-serif";
+  Chart.defaults.font.size = 11;
+}
+
+function createTrendChart() {
+  createChart('chart-trend', {
+    type:'line',
+    data:{
+      labels: TREND.map(t=>t.day),
+      datasets:[
+        {label:'销售热度',data:TREND.map(t=>t.sales),borderColor:'#10b981',backgroundColor:'rgba(16,185,129,.12)',fill:true,tension:.4,borderWidth:3,pointRadius:3},
+        {label:'流量热度',data:TREND.map(t=>t.traffic),borderColor:'#f59e0b',backgroundColor:'rgba(245,158,11,.10)',fill:true,tension:.4,borderWidth:3,pointRadius:3},
+      ]
+    },
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{labels:{boxWidth:10,padding:10}}},
+      scales:{y:{grid:{color:'#f1f5f9'},beginAtZero:true},x:{grid:{display:false}}}
+    }
+  });
+}
+
+function createSubcatChart(list) {
+  const items = (list || []).slice(0,6);
+  if (items.length === 0) {
+    const el = document.getElementById('chart-subcat');
+    if (el) el.parentElement.innerHTML = '<div style="height:240px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px">此层级无下级类目</div>';
+    return;
+  }
+  createChart('chart-subcat', {
+    type:'bar',
+    data:{
+      labels: items.map(i=>i.cn),
+      datasets:[{label:'机会分',data:items.map(i=>i.score||0),backgroundColor:'rgba(16,185,129,.7)',borderRadius:8}]
+    },
+    options:{
+      indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{x:{grid:{color:'#f1f5f9'},beginAtZero:true,max:100},y:{grid:{display:false}}}
+    }
+  });
+}
+
+function createBubbleChart() {
+  const labelPlugin = {
+    id:'bublabels',
+    afterDatasetsDraw(chart){
+      const {ctx}=chart;
+      chart.getDatasetMeta(0).data.forEach((b,i)=>{
+        const d=BUBBLE[i];
+        ctx.save();
+        ctx.fillStyle='#475569';
+        ctx.font='10px PingFang SC,Microsoft YaHei,sans-serif';
+        ctx.textAlign='center';
+        ctx.fillText(d.lb,b.x,b.y-b.options.radius-5);
+        ctx.restore();
+      });
+    }
+  };
+  createChart('chart-bubble', {
+    type:'bubble',
+    plugins:[labelPlugin],
+    data:{datasets:[{
+      label:'品类',
+      data:BUBBLE.map(p=>({x:p.x,y:p.y,r:Math.max(4,Math.sqrt(p.r)*2.5)})),
+      backgroundColor:BUBBLE.map(p=>p.c+'66'),
+      borderColor:BUBBLE.map(p=>p.c),
+      borderWidth:1.5
+    }]},
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{
+        legend:{display:false},
+        tooltip:{callbacks:{label:c=>{const d=BUBBLE[c.dataIndex];return [d.lb,`增速: ${d.x}%`,`跨境: ${d.y}%`]}}}
+      },
+      scales:{
+        x:{title:{display:true,text:'同比增长率(%)',color:'#94a3b8'},grid:{color:'#f1f5f9'},ticks:{callback:v=>v+'%'}},
+        y:{title:{display:true,text:'跨境卖家份额(%)',color:'#94a3b8'},grid:{color:'#f1f5f9'},ticks:{callback:v=>v+'%'}}
+      }
+    }
+  });
+}
+
+function createCatRevChart() {
+  createChart('chart-catRev', {
+    type:'bar',
+    data:{
+      labels:CAT_LABELS,
+      datasets:[{
+        label:'销售额（百万₽）',
+        data:CAT_VALS,
+        backgroundColor:CAT_GROWTH.map(g=>g>20?'rgba(16,185,129,.7)':g>0?'rgba(59,130,246,.6)':'rgba(239,68,68,.6)'),
+        borderRadius:4
+      }]
+    },
+    options:{
+      indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{afterLabel:c=>`增速: ${CAT_GROWTH[c.dataIndex]}%`}}},
+      scales:{x:{grid:{color:'#f1f5f9'},ticks:{callback:v=>v>=1000?(v/1000).toFixed(0)+'B':v+'M'}},y:{grid:{display:false}}}
+    }
+  });
+}
+
+function createGrowthChart() {
+  createChart('chart-growth', {
+    type:'bar',
+    data:{
+      labels:GROW_LABELS,
+      datasets:[{label:'增速(%)',data:GROW_VALS,backgroundColor:GROW_VALS.map(v=>v>100?'rgba(245,158,11,.8)':v>50?'rgba(16,185,129,.7)':'rgba(59,130,246,.6)'),borderRadius:4}]
+    },
+    options:{
+      indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{x:{grid:{color:'#f1f5f9'},ticks:{callback:v=>v+'%'}},y:{grid:{display:false}}}
+    }
+  });
+}
+
+function createBrandPie() {
+  createChart('chart-brand', {
+    type:'doughnut',
+    data:{
+      labels:BRAND_LABELS,
+      datasets:[{
+        data:BRAND_VALS,
+        backgroundColor:['#3b82f6','#10b981','#f59e0b','#06b6d4','#ef4444','#f97316','#84cc16','#8b5cf6','#ec4899','#cbd5e1'],
+        borderColor:'#fff',borderWidth:2
+      }]
+    },
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{
+        legend:{position:'right',labels:{boxWidth:10,padding:8,font:{size:10}}},
+        tooltip:{callbacks:{label:c=>{const t=c.dataset.data.reduce((a,b)=>a+b,0);return`${c.label}: ${c.raw}千₽ (${((c.raw/t)*100).toFixed(1)}%)`}}}
+      }
+    }
+  });
+}
+
+function createPriceBand() {
+  createChart('chart-price', {
+    type:'bar',
+    data:{
+      labels:PRICE_BANDS,
+      datasets:[
+        {label:'月销量（件）',data:PRICE_VOLS,backgroundColor:'rgba(59,130,246,.65)',borderRadius:4,yAxisID:'y'},
+        {label:'平均毛利率(%)',data:PRICE_MARGIN,type:'line',borderColor:'#10b981',borderWidth:2.5,pointBackgroundColor:'#10b981',pointRadius:4,fill:false,tension:.4,yAxisID:'y2'}
+      ]
+    },
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{labels:{boxWidth:10,padding:8}}},
+      scales:{
+        y:{grid:{color:'#f1f5f9'},title:{display:true,text:'销量',color:'#94a3b8'}},
+        y2:{position:'right',grid:{display:false},title:{display:true,text:'毛利率%',color:'#94a3b8'},ticks:{callback:v=>v+'%'}},
+        x:{grid:{display:false}}
+      }
+    }
+  });
+}
+
+function createConcentrationChart() {
+  createChart('chart-conc', {
+    type:'doughnut',
+    data:{
+      labels:CONCENTRATION.map(c=>c.name),
+      datasets:[{
+        data:CONCENTRATION.map(c=>c.v),
+        backgroundColor:['#059669','#10b981','#f59e0b','#e5e7eb'],
+        borderColor:'#fff',borderWidth:2
+      }]
+    },
+    options:{
+      responsive:true,maintainAspectRatio:false,cutout:'55%',
+      plugins:{
+        legend:{position:'bottom',labels:{boxWidth:10,padding:8,font:{size:11}}},
+        tooltip:{callbacks:{label:c=>`${c.label}: ${c.raw}%`}}
+      }
+    }
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  HELPERS: Global Overview Computation
+// ═══════════════════════════════════════════════════════════════════
+function getAllNodes(nodes) {
+  let arr = [];
+  (nodes || []).forEach(n => {
+    arr.push(n);
+    if (n.children && n.children.length) arr = arr.concat(getAllNodes(n.children));
+  });
+  return arr;
+}
+
+function parsePercent(v) {
+  if (v == null) return null;
+  const n = parseFloat(String(v).replace('%','').replace('+',''));
+  return Number.isNaN(n) ? null : n;
+}
+
+function getGlobalOverview() {
+  const all = getAllNodes(currentTree());
+  const l1 = all.filter(n => n.level === 1);
+  const l2 = all.filter(n => n.level === 2);
+  const l3 = all.filter(n => n.level === 3);
+
+  // 首页核心以三级类目为主（L3 才是真正可选品的单位）
+  // 没有 L3 时回退到 L2，再没有才用全部
+  const base = l3.length > 0 ? l3 : (l2.length > 0 ? l2 : all);
+
+  const scored = base.filter(n => typeof n.score === 'number');
+  const highOpportunity = scored.filter(n => n.score >= 75);
+  const highRisk = base.filter(n => {
+    const risk = parsePercent(n.risk);
+    const growth = parsePercent(n.growth);
+    return (risk != null && risk >= 35) || (growth != null && growth < 0);
+  });
+  const crossFriendly = base.filter(n => {
+    const cross = parsePercent(n.cross);
+    return n.crossBorder || (cross != null && cross >= 30);
+  });
+  const positiveGrowth = base.filter(n => {
+    const growth = parsePercent(n.growth);
+    return growth != null && growth > 0;
+  });
+  return {
+    totalCategories: base.length,
+    baseLevel: l3.length > 0 ? 3 : (l2.length > 0 ? 2 : 1),
+    l1Count: l1.length,
+    l2Count: l2.length,
+    l3Count: l3.length,
+    positiveGrowth: positiveGrowth.length,
+    highOpportunity: highOpportunity.length,
+    highRisk: highRisk.length,
+    crossFriendly: crossFriendly.length,
+    topOpportunity: highOpportunity.sort((a,b) => b.score - a.score).slice(0,10),
+    riskList: highRisk.slice(0,10),
+  };
+}
+
+// 找当前节点下机会分最高的三级子节点（用于 viewCompetitor/viewKeyword 自动下钻）
+function getBestL3Under(node) {
+  if (!node) return null;
+  if (node.level === 3) return node;
+  const children = getAllNodes(node.children || []);
+  const l3WithScore = children.filter(n => n.level === 3 && typeof n.score === 'number');
+  if (l3WithScore.length > 0) {
+    return l3WithScore.sort((a, b) => b.score - a.score)[0];
+  }
+  const anyL3 = children.filter(n => n.level === 3);
+  return anyL3[0] || null;
+}
+
+// localStorage 持久化测品池 / 观察池（API 不可用时的离线缓存）
+function savePools() {
+  try {
+    localStorage.setItem('seerfar_test_pool_' + state.platform, JSON.stringify([...state.testPool]));
+    localStorage.setItem('seerfar_watch_pool_' + state.platform, JSON.stringify([...state.watchPool]));
+  } catch(e) { /* private mode etc. */ }
+}
+
+// 加载池子：优先后端 API，失败回退 localStorage
+async function loadPools() {
+  try {
+    const r = await fetch(`${API_BASE}/pools/list?platform=${state.platform}`);
+    if (r.ok) {
+      const j = await r.json();
+      if (j.success && Array.isArray(j.data)) {
+        state.testPool = new Set(j.data.filter(p => p.pool_type === 'test').map(p => p.category_id));
+        state.watchPool = new Set(j.data.filter(p => p.pool_type === 'watch').map(p => p.category_id));
+        savePools();  // 同步到 localStorage 作为离线缓存
+        return;
+      }
+    }
+    throw new Error('API response invalid');
+  } catch(e) {
+    console.warn('[Seerfar] pools API 不可用，使用 localStorage 缓存:', e.message);
+  }
+  // 回退：localStorage（旧版本可能没有 platform 后缀）
+  try {
+    const t = localStorage.getItem('seerfar_test_pool_' + state.platform) || localStorage.getItem('seerfar_test_pool') || '[]';
+    const w = localStorage.getItem('seerfar_watch_pool_' + state.platform) || localStorage.getItem('seerfar_watch_pool') || '[]';
+    state.testPool = new Set(JSON.parse(t));
+    state.watchPool = new Set(JSON.parse(w));
+  } catch(e) {
+    state.testPool = new Set();
+    state.watchPool = new Set();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  AI Agent 调用（Ollama）
+// ═══════════════════════════════════════════════════════════════════
+async function checkOllamaStatus() {
+  try {
+    const r = await fetch(`${API_BASE}/agents/health`);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    state.ollamaStatus = j.data;
+    return j.data;
+  } catch(e) {
+    state.ollamaStatus = { ollama: 'down', error: e.message };
+    return state.ollamaStatus;
+  }
+}
+
+async function generateDiagnosis(forceRefresh) {
+  const node = findNode(currentTree(), state.selectedId);
+  if (!node) { showToast('请先选择一个类目', 'warn'); return; }
+  const key = `${state.platform}:${node.id}`;
+
+  state.agentDiagnosis[key] = { loading: true, started_at: Date.now() };
+  renderActiveTab();  // 立即显示 loading
+
+  try {
+    const r = await fetch(`${API_BASE}/agents/category-diagnosis`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        platform: state.platform,
+        category_id: node.id,
+        snapshot_date: new Date().toISOString().slice(0, 10),
+        use_cache: !forceRefresh,
+      }),
+    });
+    const j = await r.json();
+    if (!j.success) throw new Error(j.error || j.message || 'API 错误');
+
+    const inner = j.data || {};
+    state.agentDiagnosis[key] = {
+      loading: false,
+      data: inner.data || null,
+      model: inner.model,
+      cached: !!inner.cached,
+      created_at: inner.created_at,
+      usage: inner.usage,
+      error: inner.error,
+      duration: Date.now() - state.agentDiagnosis[key].started_at,
+    };
+    if (inner.cached) {
+      showToast(`✓ 已加载历史诊断（${inner.created_at || ''}）`);
+    } else {
+      const sec = Math.round((state.agentDiagnosis[key].duration || 0) / 1000);
+      showToast(`✓ AI 诊断完成（${inner.model}，耗时 ${sec}s）`);
+    }
+  } catch(e) {
+    state.agentDiagnosis[key] = { loading: false, error: e.message };
+    showToast(`AI 调用失败：${e.message}`, 'warn');
+  }
+  renderActiveTab();
+}
+
+// 单条同步到后端（add / remove）
+async function syncPool(action, catId, poolType) {
+  savePools();  // 立刻持久化本地
+  try {
+    if (action === 'add') {
+      await fetch(`${API_BASE}/pools/add`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          platform: state.platform,
+          category_id: catId,
+          pool_type: poolType,
+          source: 'dashboard',
+        })
+      });
+    } else {
+      await fetch(`${API_BASE}/pools/remove`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          platform: state.platform,
+          category_id: catId,
+          pool_type: poolType,
+        })
+      });
+    }
+  } catch(e) {
+    console.warn('[Seerfar] pool 同步后端失败（已存本地）:', e.message);
+  }
+}
+
+// 统一控制 Tab 按钮 + Panel 切换（不依赖 event）
+function syncTabUI(tab) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  const btn = document.querySelector(`[data-tab="${tab}"]`);
+  if (btn) btn.classList.add('active');
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  const panel = document.getElementById('tab-' + tab);
+  if (panel) panel.classList.add('active');
+}
+
+function matchTreeFilter(node) {
+  if (state.treeFilter === 'all') return true;
+  const score = Number(node.score || 0);
+  const growth = parsePercent(node.growth);
+  const cross = parsePercent(node.cross);
+  const risk = parsePercent(node.risk);
+  if (state.treeFilter === 'opportunity') return score >= 75;
+  if (state.treeFilter === 'growth') return growth != null && growth >= 30;
+  if (state.treeFilter === 'cross') return node.crossBorder || (cross != null && cross >= 30);
+  if (state.treeFilter === 'risk') return (risk != null && risk >= 35) || (growth != null && growth < 0);
+  return true;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  RENDER: TAB OVERVIEW (经营驾驶舱首页)
+// ═══════════════════════════════════════════════════════════════════
+function renderGlobalKpi() {
+  const g = getGlobalOverview();
+  const temp = g.positiveGrowth >= g.highRisk * 1.5 ? '偏热' : g.positiveGrowth >= g.highRisk ? '中性' : '偏冷';
+  const tempTone = temp === '偏热' ? 'green' : temp === '中性' ? 'amber' : 'rose';
+  const kpis = [
+    { ic:'🌡️', tone:tempTone, lbl:'市场温度', val:temp, sub:'综合增长 vs 风险类目' },
+    { ic:'📈', tone:'green', lbl:'正增长类目', val:g.positiveGrowth, sub:'今日市场健康度' },
+    { ic:'🎯', tone:'green', lbl:'高机会类目', val:g.highOpportunity, sub:'机会分 ≥ 75' },
+    { ic:'⚠️', tone:'rose', lbl:'高风险类目', val:g.highRisk, sub:'高退货 / 负增长' },
+    { ic:'🌐', tone:'blue', lbl:'跨境友好类目', val:g.crossFriendly, sub:'适合中国卖家关注' },
+  ];
+  return kpis.map(k => `
+    <div class="kpi-card">
+      <div class="kpi-top">
+        <div class="kpi-icon ${k.tone}">${k.ic}</div>
+        <div class="kpi-arrow">↗</div>
+      </div>
+      <div class="kpi-label">${k.lbl}</div>
+      <div class="kpi-value">${k.val}</div>
+      <div class="kpi-sub">${k.sub}</div>
+    </div>
+  `).join('');
+}
+
+function renderMarketStatusBar(g) {
+  const today = new Date().toLocaleDateString('zh-CN', { year:'numeric', month:'2-digit', day:'2-digit' });
+  const status = g.positiveGrowth >= g.highRisk * 1.5 ? '偏热' : g.positiveGrowth >= g.highRisk ? '中性' : '偏冷';
+  return `
+    <div class="market-status">
+      <div style="min-width:0">
+        <div class="market-status-label">俄罗斯电商市场日报 · ${today}</div>
+        <div class="market-status-title">今日市场状态：${status}</div>
+        <div class="market-status-desc">
+          当前发现 ${g.highOpportunity} 个高机会类目，${g.highRisk} 个高风险类目。建议优先关注轻小件、婴幼儿、帽类、夏季服饰。
+        </div>
+      </div>
+      <div class="market-status-actions">
+        <span class="status-pill hot">机会 ${g.highOpportunity}</span>
+        <span class="status-pill risk">风险 ${g.highRisk}</span>
+        <span class="status-pill cross">跨境 ${g.crossFriendly}</span>
+        ${state.testPool.size > 0 ? `<span class="status-pill" style="color:#fef9c3">测品池 ${state.testPool.size}</span>` : ''}
+        ${state.watchPool.size > 0 ? `<span class="status-pill" style="color:#fed7aa">观察池 ${state.watchPool.size}</span>` : ''}
+      </div>
+    </div>
+  `;
+}
+
+function renderTodayAiCard(g) {
+  const top3 = g.topOpportunity.map(x => x.cn).slice(0,3).join('、') || '暂无机会数据（等待每日抓取）';
+  return `
+    <div class="ai-card">
+      <div class="card-title"><span class="ic">🤖</span> 今日AI经营雷达</div>
+      <div class="card-desc">打开页面后第一时间看到今天该做什么</div>
+      <div class="ai-section">
+        <div class="ai-t ai-green">✨ 优先机会</div>
+        <p>当前优先看：${escapeHtml(top3)}。这些类目机会分较高，适合进入测品池。</p>
+      </div>
+      <div class="ai-section">
+        <div class="ai-t ai-amber">🎯 今日动作</div>
+        <p>把机会分 ≥ 75、退货风险低于 20%、跨境份额高于 30% 的类目加入测品池；对增长超过 50% 的类目查看 Top100 商家。</p>
+      </div>
+      <div class="ai-section">
+        <div class="ai-t ai-rose">⚠️ 风险提醒</div>
+        <p>大盘类目不要直接重仓。牛仔裤、夹克、裤子这类类目销售额大，但尺码退货、库存和季节风险更高。</p>
+      </div>
+    </div>
+  `;
+}
+
+function renderTodayTaskCard(g) {
+  const topId = g.topOpportunity[0]?.id;
+  const topName = g.topOpportunity[0]?.cn || '高机会类目';
+  const poolCount = state.testPool.size;
+  const watchCount = state.watchPool.size;
+  return `
+    <div class="card" style="height:100%">
+      <div class="card-title"><span class="ic">✅</span> 今日待办任务
+        <span style="margin-left:auto;font-size:11px;font-weight:500;color:var(--muted)">测品池 ${poolCount} · 观察池 ${watchCount}</span>
+      </div>
+      <div class="card-desc">每条任务都绑定真实动作，点击即执行</div>
+      <div class="task-list">
+        <div class="task-item high">
+          <div style="min-width:0">
+            <div class="task-title">查看高机会类目 Top100 商家</div>
+            <div class="task-desc">${escapeHtml(topName)} 的竞品结构、价格带、评论门槛</div>
+          </div>
+          <button class="task-btn" ${topId ? '' : 'disabled'} onclick="viewCompetitor('${topId || ''}')">查看 →</button>
+        </div>
+        <div class="task-item high">
+          <div style="min-width:0">
+            <div class="task-title">批量加入测品池</div>
+            <div class="task-desc">把机会分 ≥ 75 的 ${g.topOpportunity.length} 个类目一键加入测试</div>
+          </div>
+          <button class="task-btn" onclick="batchAddHighOpportunity()">+ 加入</button>
+        </div>
+        <div class="task-item medium">
+          <div style="min-width:0">
+            <div class="task-title">筛选高风险类目</div>
+            <div class="task-desc">退货率高或增长转负的类目放入观察池，不建议重仓</div>
+          </div>
+          <button class="task-btn" onclick="setTreeFilter('risk')">筛选 →</button>
+        </div>
+        <div class="task-item medium">
+          <div style="min-width:0">
+            <div class="task-title">检查关键词侵权风险</div>
+            <div class="task-desc">品牌词 / 球队词 / 明星词只能观察，不能写进标题</div>
+          </div>
+          <button class="task-btn" ${topId ? '' : 'disabled'} onclick="viewKeyword('${topId || ''}')">检查 →</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderOpportunityBoard(list) {
+  const items = list.length ? list : getAllNodes(currentTree())
+    .filter(n => typeof n.score === 'number')
+    .sort((a,b) => (b.score||0) - (a.score||0))
+    .slice(0,5);
+  if (items.length === 0) {
+    return `<div class="card"><div class="card-title"><span class="ic">🎯</span> 今日机会榜</div><div class="muted" style="padding:14px 0">暂无机会数据，等待每日抓取后自动填充。</div></div>`;
+  }
+  return `
+    <div class="card">
+      <div class="card-title"><span class="ic">🎯</span> 今日机会榜 <span style="font-size:11px;color:var(--muted);font-weight:500;margin-left:6px">测品池：${state.testPool.size}</span></div>
+      <div class="card-desc">不是按销售额，而是按机会分排序 · 点击卡片进入类目，点击按钮直接执行动作</div>
+      ${items.map((it,i) => {
+        const inPool = state.testPool.has(it.id);
+        const isL3 = it.level === 3;
+        return `
+        <div class="opp" role="button" tabindex="0" onclick="selectNode('${it.id}');switchTab('market')">
+          <div class="opp-top">
+            <div class="opp-left">
+              <div class="opp-rank">${i+1}</div>
+              <div>
+                <div class="opp-nm">${escapeHtml(it.cn)}</div>
+                <div class="opp-ru">${escapeHtml(it.ru || '')} · L${it.level}</div>
+              </div>
+            </div>
+            <div>
+              <div class="opp-sc">${it.score || '—'}</div>
+              <div class="opp-sc-lbl">机会分</div>
+            </div>
+          </div>
+          <div class="opp-grid">
+            <div><div class="opp-lbl">销售额</div><div class="opp-val">${it.sales || '—'}</div></div>
+            <div><div class="opp-lbl">增长</div><div class="opp-val up">${it.growth || '—'}</div></div>
+            <div><div class="opp-lbl">跨境</div><div class="opp-val">${it.cross || '—'}</div></div>
+            <div><div class="opp-lbl">退货</div><div class="opp-val">${it.risk || '—'}</div></div>
+          </div>
+          <div class="progress"><div class="progress-bar" style="width:${Math.max(4, Math.min(100, it.score || 0))}%"></div></div>
+          <div class="board-actions" onclick="event.stopPropagation()">
+            <button class="pool-pill ${inPool ? 'added' : 'primary'}" onclick="addToTestPool('${it.id}')">${inPool ? '✓ 在测品池' : '+ 加入测品池'}</button>
+            <button class="pool-pill primary" ${isL3 ? '' : 'title="需要三级类目"'} onclick="viewCompetitor('${it.id}')">→ 查看竞品</button>
+            <button class="pool-pill primary" onclick="viewKeyword('${it.id}')">→ 查看关键词</button>
+          </div>
+        </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
+function renderRiskBoard(list) {
+  const fallback = [
+    { id:'l3-jeans', cn:'牛仔裤', ru:'Джинсы', sales:'5.50B ₽', growth:'-10%', risk:'55.17%', reason:'尺码退货高' },
+    { cn:'夹克', ru:'Куртка', sales:'3.97B ₽', growth:'-36%', risk:'44.16%', reason:'季节下滑' },
+    { id:'l3-pants', cn:'裤子', ru:'Брюки', sales:'5.83B ₽', growth:'+1%', risk:'41.26%', reason:'售后压力大' },
+    { id:'l3-dress', cn:'连衣裙', ru:'Платье', sales:'3.93B ₽', growth:'+17%', risk:'41.14%', reason:'款式偏好分散' },
+  ];
+  const rows = list.length ? list.map(r => ({
+    id:r.id, cn:r.cn, ru:r.ru, sales:r.sales, growth:r.growth, risk:r.risk,
+    reason: (r.risk && parsePercent(r.risk) >= 35) ? '退货风险偏高' : '增长转负'
+  })) : fallback;
+  return `
+    <div class="card">
+      <div class="card-title"><span class="ic">⚠️</span> 今日风险榜 <span style="font-size:11px;color:var(--muted);font-weight:500;margin-left:6px">观察池：${state.watchPool.size}</span></div>
+      <div class="card-desc">销售额高不代表适合进入，先排除高退货和负增长</div>
+      ${rows.map(r => {
+        const inPool = r.id && state.watchPool.has(r.id);
+        return `
+        <div class="risk-card">
+          <div class="risk-top">
+            <div style="min-width:0">
+              <div class="risk-name">${escapeHtml(r.cn)}</div>
+              <div class="risk-ru">${escapeHtml(r.ru || '')}</div>
+            </div>
+            <div class="risk-rt">风险 ${r.risk || '高'}</div>
+          </div>
+          <div class="risk-grid">
+            <div><div class="risk-lbl">销售额</div><div class="risk-val">${r.sales || '—'}</div></div>
+            <div><div class="risk-lbl">增长</div><div class="risk-val down">${r.growth || '—'}</div></div>
+            <div><div class="risk-lbl">原因</div><div class="risk-val">${r.reason || '退货/增长异常'}</div></div>
+          </div>
+          ${r.id ? `
+          <div class="board-actions" style="margin-top:10px">
+            <button class="pool-pill ${inPool ? 'added' : 'primary'}" onclick="addToWatchPool('${r.id}')">${inPool ? '✓ 在观察池' : '+ 加入观察池'}</button>
+            <button class="pool-pill primary" onclick="selectNode('${r.id}');switchTab('market')">→ 查看类目</button>
+          </div>` : ''}
+        </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
+function renderChangeBoard() {
+  const raw = state.overviewData?.boards?.change || [];
+  const fmtPct = v => v == null ? '—' : (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%';
+  const rows = raw.length > 0
+    ? raw.slice(0, 8).map(r => {
+        const g = r.revenue_growth_rate;
+        const type = g >= 0.5 ? '增长异常' : g >= 0.1 ? '增长显著' : g <= -0.2 ? '销售下滑' : '异动';
+        const tip = g >= 0.5 ? '短期爆发，注意是否可持续'
+                  : g >= 0.1 ? '稳健增长，值得深挖'
+                  : g <= -0.2 ? '需确认是季节性还是趋势'
+                  : '同比轻微波动';
+        return { type, cat: r.category_name, change: fmtPct(g), tip, neg: g < 0 };
+      })
+    : [
+        { type:'增长异常', cat:'遮阳帽', change:'+123%', tip:'可能进入季节需求启动期', neg:false },
+        { type:'搜索上升', cat:'船袜', change:'+103%', tip:'适合低价轻小件测试', neg:false },
+        { type:'销售下滑', cat:'夹克', change:'-36%', tip:'季节风险，谨慎备货', neg:true },
+        { type:'退货高危', cat:'牛仔裤', change:'55.17%', tip:'尺码售后风险过高', neg:false },
+      ];
+  const tag = state.overviewData ? '真实数据' : '演示数据';
+  const tagCls = state.overviewData ? 'b-green' : 'b-gray';
+  return `
+    <div class="card">
+      <div class="card-head" style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:4px">
+        <div>
+          <div class="card-title"><span class="ic">🚨</span> 今日异动榜</div>
+          <div class="card-desc">增长率绝对值最大的类目，每天最应该看的是突然变化</div>
+        </div>
+        <span class="badge ${tagCls}" style="flex-shrink:0">${tag}</span>
+      </div>
+      <div class="t-wrap">
+        <table>
+          <thead><tr><th>异动类型</th><th>类目</th><th>变化</th><th>提示</th></tr></thead>
+          <tbody>
+            ${rows.map(x => `
+              <tr>
+                <td><span class="tag tg-amber">${escapeHtml(x.type)}</span></td>
+                <td><strong>${escapeHtml(x.cat)}</strong></td>
+                <td class="${x.neg ? 'down' : 'up'}"><strong>${x.change}</strong></td>
+                <td>${escapeHtml(x.tip)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderCrossBorderBoard() {
+  const raw = state.overviewData?.boards?.cross_border || [];
+  const fmtPct = v => v == null ? '—' : (v * 100).toFixed(1) + '%';
+  const fmtGrowth = v => v == null ? '—' : (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%';
+  const rows = raw.length > 0
+    ? raw.slice(0, 8).map(r => {
+        const cb = r.cross_border_share || 0;
+        const ret = r.return_rate || 0;
+        const action = cb >= 0.6 ? '强跨境机会'
+                     : cb >= 0.4 ? '优先测试'
+                     : ret <= 0.12 ? '可深挖'
+                     : '观察价格带';
+        return {
+          id: r.category_id,
+          cat: r.category_name,
+          cross: fmtPct(r.cross_border_share),
+          growth: fmtGrowth(r.revenue_growth_rate),
+          growthNeg: (r.revenue_growth_rate || 0) < 0,
+          risk: fmtPct(r.return_rate),
+          action,
+        };
+      })
+    : [
+        { cat:'婴幼儿背带裤', cross:'76.29%', growth:'+34%', risk:'6.82%', action:'强跨境机会' },
+        { cat:'婴幼儿短裤', cross:'64.87%', growth:'+98%', risk:'8.71%', action:'优先测试' },
+        { cat:'婴幼儿套装', cross:'58.57%', growth:'+26%', risk:'8.79%', action:'可深挖' },
+        { cat:'带檐帽', cross:'44.76%', growth:'+37%', risk:'13.39%', action:'观察价格带' },
+      ];
+  const tag = state.overviewData ? '真实数据' : '演示数据';
+  const tagCls = state.overviewData ? 'b-green' : 'b-gray';
+  return `
+    <div class="card">
+      <div class="card-head" style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:4px">
+        <div>
+          <div class="card-title"><span class="ic">🌐</span> 跨境机会榜</div>
+          <div class="card-desc">跨境份额 ≥ 30% 的类目，专门给中国跨境卖家看</div>
+        </div>
+        <span class="badge ${tagCls}" style="flex-shrink:0">${tag}</span>
+      </div>
+      <div class="t-wrap">
+        <table>
+          <thead><tr><th>类目</th><th>跨境份额</th><th>增长</th><th>退货</th><th>建议</th></tr></thead>
+          <tbody>
+            ${rows.map(x => `
+              <tr>
+                <td>
+                  <strong>${escapeHtml(x.cat)}</strong>
+                  ${x.id ? `<button class="pool-pill primary" style="margin-left:6px;font-size:10px;padding:1px 7px" onclick="selectNode('${x.id}');switchTab('market')">→</button>` : ''}
+                </td>
+                <td class="up"><strong>${x.cross}</strong></td>
+                <td class="${x.growthNeg ? 'down' : 'up'}">${x.growth}</td>
+                <td>${x.risk}</td>
+                <td><span class="tag tg-green">${escapeHtml(x.action)}</span></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderOverviewTab() {
+  const g = getGlobalOverview();
+  const platformLabel = state.platform === 'OZON' ? 'Ozon' : 'Wildberries';
+  const baseLabel = g.baseLevel === 3 ? '三级类目' : g.baseLevel === 2 ? '二级类目' : '全部层级';
+  const filterLabels = { opportunity:'高机会', growth:'高增长', cross:'高跨境', risk:'高风险' };
+  const filterActive = state.treeFilter && state.treeFilter !== 'all';
+  document.getElementById('tab-overview').innerHTML = `
+    ${renderMarketStatusBar(g)}
+
+    ${filterActive ? `
+      <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:12.5px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <span style="color:#1d4ed8;font-weight:700">🔎 已应用筛选：${filterLabels[state.treeFilter] || state.treeFilter}</span>
+        <span style="color:var(--muted)">左侧类目树和下方榜单已同步筛选</span>
+        <button class="pool-pill" style="margin-left:auto" onclick="setTreeFilter('all')">清除筛选</button>
+      </div>
+    ` : ''}
+
+    <div class="scope-header global">
+      <span style="font-size:14px">🌍</span>
+      <span class="scope-label">全市场宏观指标</span>
+      <span class="scope-detail">基于 ${platformLabel} 平台 · 统计单位：${baseLabel}（${g.totalCategories} 个）· L1: ${g.l1Count} / L2: ${g.l2Count} / L3: ${g.l3Count}</span>
+      <span class="scope-tag ${state.isRealData ? 'real' : 'demo'}">${state.isRealData ? '✓ 真实类目数据' : '演示数据'}</span>
+    </div>
+
+    <div class="kpi-grid">
+      ${renderGlobalKpi()}
+    </div>
+
+    ${renderFormulaCard()}
+
+    <div class="g-13">
+      ${renderTodayAiCard(g)}
+      ${renderTodayTaskCard(g)}
+    </div>
+    <div class="g-2" style="margin-top:18px">
+      ${renderOpportunityBoard(g.topOpportunity)}
+      ${renderRiskBoard(g.riskList)}
+    </div>
+    <div class="g-2" style="margin-top:18px">
+      ${renderChangeBoard()}
+      ${renderCrossBorderBoard()}
+    </div>
+    <div class="card" style="margin-top:18px">
+      <div class="card-title"><span class="ic">📊</span> 市场趋势与机会矩阵</div>
+      <div class="card-desc">图表作为辅助，主要决策先看上方榜单和AI提示</div>
+      <div class="g-2">
+        <div style="height:260px"><canvas id="chart-overview-trend"></canvas></div>
+        <div style="height:260px"><canvas id="chart-overview-bubble"></canvas></div>
+      </div>
+    </div>
+  `;
+  setTimeout(() => {
+    createOverviewTrendChart();
+    createOverviewBubbleChart();
+  }, 10);
+}
+
+function createOverviewTrendChart() {
+  const opps = state.overviewData?.boards?.opportunity || [];
+  if (opps.length > 0) {
+    // 真实数据：机会榜类目增长率柱状图
+    const sorted = [...opps].sort((a, b) => (b.revenue_growth_rate || 0) - (a.revenue_growth_rate || 0)).slice(0, 10);
+    const labels = sorted.map(r => (r.category_name || '').slice(0, 6));
+    const vals = sorted.map(r => +((r.revenue_growth_rate || 0) * 100).toFixed(1));
+    createChart('chart-overview-trend', {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [{
+          label: '增长率(%)',
+          data: vals,
+          backgroundColor: vals.map(v => v >= 50 ? 'rgba(16,185,129,.75)' : v >= 20 ? 'rgba(16,185,129,.45)' : 'rgba(245,158,11,.45)'),
+          borderRadius: 6,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, title: { display: true, text: '机会榜 · 同比增长率 (%)', color: '#94a3b8', font: { size: 11 } } },
+        scales: { y: { grid: { color: '#f1f5f9' }, ticks: { callback: v => v + '%' } }, x: { grid: { display: false } } }
+      }
+    });
+  } else {
+    createChart('chart-overview-trend', {
+      type: 'line',
+      data: {
+        labels: TREND.map(t => t.day),
+        datasets: [
+          { label: '销售热度', data: TREND.map(t => t.sales), borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,.12)', fill: true, tension: .4, borderWidth: 3, pointRadius: 3 },
+          { label: '流量热度', data: TREND.map(t => t.traffic), borderColor: '#f59e0b', backgroundColor: 'rgba(245,158,11,.10)', fill: true, tension: .4, borderWidth: 3, pointRadius: 3 },
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { labels: { boxWidth: 10, padding: 10 } } },
+        scales: { y: { grid: { color: '#f1f5f9' }, beginAtZero: true }, x: { grid: { display: false } } }
+      }
+    });
+  }
+}
+
+function createOverviewBubbleChart() {
+  const opps = state.overviewData?.boards?.opportunity || [];
+  const src = opps.length > 0 ? opps : null;
+
+  const labelPlugin = {
+    id: 'oblabels',
+    afterDatasetsDraw(chart) {
+      const { ctx } = chart;
+      chart.getDatasetMeta(0).data.forEach((b, i) => {
+        const lb = src ? (src[i]?.category_name || '').slice(0, 5) : (BUBBLE[i]?.lb || '');
+        ctx.save();
+        ctx.fillStyle = '#475569';
+        ctx.font = '10px PingFang SC,Microsoft YaHei,sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(lb, b.x, b.y - b.options.radius - 5);
+        ctx.restore();
+      });
+    }
+  };
+
+  if (src) {
+    const maxRev = Math.max(...src.map(r => r.revenue || 1));
+    const points = src.slice(0, 12).map(r => ({
+      x: +((r.revenue_growth_rate || 0) * 100).toFixed(1),
+      y: +((r.cross_border_share || 0) * 100).toFixed(1),
+      r: Math.max(5, Math.sqrt((r.revenue || 0) / maxRev) * 22),
+    }));
+    createChart('chart-overview-bubble', {
+      type: 'bubble',
+      plugins: [labelPlugin],
+      data: { datasets: [{ label: '品类', data: points, backgroundColor: 'rgba(16,185,129,.35)', borderColor: '#10b981', borderWidth: 1.5 }] },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: { label: c => { const r = src[c.dataIndex]; return [r?.category_name || '', `增速: ${c.raw.x}%`, `跨境: ${c.raw.y}%`]; } } }
+        },
+        scales: {
+          x: { title: { display: true, text: '同比增长率(%)', color: '#94a3b8' }, grid: { color: '#f1f5f9' }, ticks: { callback: v => v + '%' } },
+          y: { title: { display: true, text: '跨境份额(%)', color: '#94a3b8' }, grid: { color: '#f1f5f9' }, ticks: { callback: v => v + '%' } }
+        }
+      }
+    });
+  } else {
+    createChart('chart-overview-bubble', {
+      type: 'bubble',
+      plugins: [labelPlugin],
+      data: { datasets: [{ label: '品类', data: BUBBLE.map(p => ({ x: p.x, y: p.y, r: Math.max(4, Math.sqrt(p.r) * 2.5) })), backgroundColor: BUBBLE.map(p => p.c + '66'), borderColor: BUBBLE.map(p => p.c), borderWidth: 1.5 }] },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => { const d = BUBBLE[c.dataIndex]; return [d.lb, `增速: ${d.x}%`, `跨境: ${d.y}%`]; } } } },
+        scales: {
+          x: { title: { display: true, text: '同比增长率(%)', color: '#94a3b8' }, grid: { color: '#f1f5f9' }, ticks: { callback: v => v + '%' } },
+          y: { title: { display: true, text: '跨境份额(%)', color: '#94a3b8' }, grid: { color: '#f1f5f9' }, ticks: { callback: v => v + '%' } }
+        }
+      }
+    });
+  }
+}
+
+function setTreeFilter(type, btn) {
+  state.treeFilter = type;
+  document.querySelectorAll('.tree-filter').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  else {
+    const idx = ['all','opportunity','growth','cross','risk'].indexOf(type);
+    const target = document.querySelectorAll('.tree-filter')[idx];
+    if (target) target.classList.add('active');
+  }
+  renderSidebar();
+
+  // 关键：筛选不只是过滤树，主区域也要同步
+  // 在总览页：重新渲染（会显示筛选 banner + 高亮对应榜单）
+  // 在类目页：选中第一个匹配的类目并切到市场分析
+  if (state.activeTab === 'overview') {
+    renderOverviewTab();
+  } else if (type !== 'all') {
+    const matched = getAllNodes(currentTree()).filter(matchTreeFilter);
+    if (matched.length > 0) {
+      state.selectedId = matched[0].id;
+      expandAncestors(matched[0].id);
+      renderAll();
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  ACTIONS: Pool / Toast / L3 Navigation
+// ═══════════════════════════════════════════════════════════════════
+function showToast(message, type) {
+  const old = document.querySelector('.toast');
+  if (old) old.remove();
+  const t = document.createElement('div');
+  t.className = 'toast' + (type === 'warn' ? ' warn' : '');
+  t.textContent = message;
+  document.body.appendChild(t);
+  requestAnimationFrame(() => t.classList.add('show'));
+  setTimeout(() => {
+    t.classList.remove('show');
+    setTimeout(() => t.remove(), 300);
+  }, 2400);
+}
+
+function addToTestPool(catId) {
+  const node = findNode(currentTree(), catId);
+  if (!node) return;
+  const action = state.testPool.has(catId) ? 'remove' : 'add';
+  if (action === 'remove') {
+    state.testPool.delete(catId);
+    showToast(`已移出测品池：${node.cn}`);
+  } else {
+    state.testPool.add(catId);
+    showToast(`✓ 已加入测品池：${node.cn}（共 ${state.testPool.size} 个）`);
+  }
+  syncPool(action, catId, 'test');  // 同步到后端
+  renderActiveTab();
+}
+
+function addToWatchPool(catId) {
+  const node = findNode(currentTree(), catId);
+  if (!node) return;
+  const action = state.watchPool.has(catId) ? 'remove' : 'add';
+  if (action === 'remove') {
+    state.watchPool.delete(catId);
+    showToast(`已移出观察池：${node.cn}`, 'warn');
+  } else {
+    state.watchPool.add(catId);
+    showToast(`⚠ 已加入风险观察池：${node.cn}（共 ${state.watchPool.size} 个）`, 'warn');
+  }
+  syncPool(action, catId, 'watch');  // 同步到后端
+  renderActiveTab();
+}
+
+// 关键：竞品和关键词必须确保进入三级，否则自动下钻到当前节点下最佳 L3
+function viewCompetitor(catId) {
+  const baseNode = findNode(currentTree(), catId || state.selectedId);
+  const target = getBestL3Under(baseNode);
+  if (!target) {
+    showToast('该路径下没有可用的三级类目，请先在左侧选择', 'warn');
+    switchTab('competitor');
+    return;
+  }
+  if (baseNode && target.id !== baseNode.id) {
+    showToast(`已自动下钻到三级类目：${target.cn}`);
+  }
+  state.selectedId = target.id;
+  expandAncestors(target.id);
+  switchTab('competitor');
+}
+
+function viewKeyword(catId) {
+  const baseNode = findNode(currentTree(), catId || state.selectedId);
+  const target = getBestL3Under(baseNode);
+  if (!target) {
+    showToast('该路径下没有可用的三级类目，请先在左侧选择', 'warn');
+    switchTab('keyword');
+    return;
+  }
+  if (baseNode && target.id !== baseNode.id) {
+    showToast(`已自动下钻到三级类目：${target.cn}`);
+  }
+  state.selectedId = target.id;
+  expandAncestors(target.id);
+  switchTab('keyword');
+}
+
+function batchAddHighOpportunity() {
+  const g = getGlobalOverview();
+  let added = 0;
+  const toAdd = [];
+  g.topOpportunity.forEach(n => {
+    if (!state.testPool.has(n.id)) {
+      state.testPool.add(n.id);
+      toAdd.push(n.id);
+      added++;
+    }
+  });
+  showToast(`✓ 已批量加入 ${added} 个高机会类目（测品池共 ${state.testPool.size} 个）`);
+  savePools();
+  if (toAdd.length > 0) {
+    fetch(`${API_BASE}/pools/batch-add`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        platform: state.platform,
+        category_ids: toAdd,
+        pool_type: 'test',
+        source: 'batch_high_opportunity',
+      })
+    }).catch(e => console.warn('[Seerfar] batch-add 同步失败:', e.message));
+  }
+  renderActiveTab();
+}
+
+function isCurrentL3() {
+  const node = findNode(currentTree(), state.selectedId);
+  return node && node.level === 3;
+}
+
+function getL3Suggestions(limit) {
+  limit = limit || 6;
+  const all = getAllNodes(currentTree());
+  const withScores = all.filter(n => n.level === 3 && typeof n.score === 'number');
+  if (withScores.length >= limit) {
+    return withScores.sort((a,b) => b.score - a.score).slice(0, limit);
+  }
+  return all.filter(n => n.level === 3).slice(0, limit);
+}
+
+function renderL3Placeholder(opts) {
+  const node = findNode(currentTree(), state.selectedId);
+  const currentLevelLabel = node ? (node.level === 1 ? '一级方向' : node.level === 2 ? '二级赛道' : '未选择') : '未选择';
+  const suggestions = getL3Suggestions(6);
+  return `
+    <div class="placeholder-card">
+      <div class="placeholder-icon">${opts.icon}</div>
+      <div class="placeholder-title">请先选择一个三级类目</div>
+      <div class="placeholder-desc">
+        ${opts.desc}。当前选中：<strong>${currentLevelLabel}（${escapeHtml(node ? node.cn : '—')}）</strong>。
+        <br>${opts.tabName} 数据精度依赖具体三级类目下的 SKU 抓取，无法在一级/二级展开。
+      </div>
+      <div class="placeholder-suggest">
+        ${suggestions.map(n => `
+          <button class="placeholder-pill" onclick="selectNode('${n.id}')">
+            ${escapeHtml(n.cn)}${typeof n.score === 'number' ? ` · ${n.score}分` : ''}
+          </button>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+// 三级类目选品决策面板（替代空的"下级机会榜"）
+function renderL3DecisionPanel(node, lg) {
+  const score = Number(node.score || 0);
+  const verdict = score >= 75 ? { txt:'建议测试', color:'#10b981', bg:'#ecfdf5', icon:'🟢' }
+                : score >= 60 ? { txt:'谨慎观察', color:'#f59e0b', bg:'#fffbeb', icon:'🟡' }
+                : { txt:'暂不建议', color:'#ef4444', bg:'#fef2f2', icon:'🔴' };
+  const inTestPool = state.testPool.has(node.id);
+  const inWatchPool = state.watchPool.has(node.id);
+  const path = getPath(currentTree(), node.id, []) || [node];
+  const breadcrumb = path.map(p => p.cn).join(' › ');
+
+  return `
+    <div class="card" style="background:linear-gradient(135deg,#fff 0%,${verdict.bg} 100%);border:1px solid ${verdict.color}33">
+      <div class="card-head">
+        <div style="min-width:0">
+          <div class="card-title"><span class="ic">🎯</span> 三级类目选品决策</div>
+          <div class="card-desc">这个页面决定：能不能上、怎么测、是否重仓 · ${escapeHtml(breadcrumb)}</div>
+        </div>
+        <div style="text-align:right">
+          <div style="font-size:11px;color:var(--muted)">综合判断</div>
+          <div style="font-size:18px;font-weight:700;color:${verdict.color};margin-top:2px">${verdict.icon} ${verdict.txt}</div>
+        </div>
+      </div>
+
+      <div class="mini-row">
+        <div class="mini-stat"><div class="mini-v">${node.sales || '—'}</div><div class="mini-l">市场规模</div></div>
+        <div class="mini-stat"><div class="mini-v up">${node.growth || '—'}</div><div class="mini-l">增长率</div></div>
+        <div class="mini-stat"><div class="mini-v">${node.cross || '—'}</div><div class="mini-l">跨境份额</div></div>
+        <div class="mini-stat"><div class="mini-v ${parsePercent(node.risk) >= 35 ? 'down' : ''}">${node.risk || '—'}</div><div class="mini-l">退货风险</div></div>
+      </div>
+
+      <div class="board-actions" style="margin-top:14px;gap:8px">
+        <button class="pool-pill ${inTestPool ? 'added' : 'primary'}" onclick="addToTestPool('${node.id}')">
+          ${inTestPool ? '✓ 在测品池' : '+ 加入测品池'}
+        </button>
+        <button class="pool-pill ${inWatchPool ? 'added' : 'primary'}" onclick="addToWatchPool('${node.id}')">
+          ${inWatchPool ? '⚠ 在观察池' : '+ 加入观察池'}
+        </button>
+        <button class="pool-pill primary" onclick="viewCompetitor('${node.id}')">→ 查看竞品 Top100</button>
+        <button class="pool-pill primary" onclick="viewKeyword('${node.id}')">→ 查看关键词</button>
+        <button class="pool-pill primary" onclick="switchTab('strategy')">→ 生成策略</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span class="ic">📚</span> ${lg.t}</div>
+      <div class="card-desc">${lg.d}</div>
+      <div class="focus-grid">
+        ${lg.f.map((f,i) => `
+          <div class="focus-card">
+            <div class="focus-num">${i+1}</div>
+            <div class="focus-t">${f}</div>
+            <div class="focus-d">三级层级重点关注指标</div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span class="ic">📈</span> 趋势雷达</div>
+      <div class="card-desc">该三级类目最近 7 天销售/流量热度</div>
+      <div style="height:260px"><canvas id="chart-trend"></canvas></div>
+    </div>
+  `;
+}
+
+function renderFormulaCard() {
+  return `
+    <div class="formula-card">
+      <div style="flex-shrink:0;min-width:140px">
+        <div style="font-size:13px;font-weight:700;color:#064e3b">📐 机会分计算公式</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:3px">不是黑盒，可解释</div>
+      </div>
+      <div class="formula-eq">
+        Score = <strong>增长率</strong> × 0.30 &nbsp;+&nbsp; <strong>跨境份额</strong> × 0.25 &nbsp;+&nbsp; (100 − <strong>退货率</strong>) × 0.25 &nbsp;+&nbsp; <strong>评分</strong> × 10 × 0.20
+      </div>
+    </div>
+  `;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  EVENTS
+// ═══════════════════════════════════════════════════════════════════
+function selectNode(id, ev, opts) {
+  if (ev) ev.stopPropagation();
+  opts = opts || {};
+  state.selectedId = id;
+  expandAncestors(id);
+
+  // 关键：从总览页点击类目时，自动切到市场分析（这是用户期望的流向）
+  if (state.activeTab === 'overview' && !opts.stay) {
+    state.activeTab = 'market';
+    syncTabUI('market');
+  }
+  renderAll();
+}
+
+function switchTab(tab, btn) {
+  state.activeTab = tab;
+  syncTabUI(tab);
+  renderHeader();
+  renderKpi();
+  renderActiveTab();
+}
+
+async function switchPlatform(p, btn) {
+  state.platform = p;
+  document.querySelectorAll('.tree-tab').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+
+  // 重新加载该平台的测品池 / 观察池
+  await loadPools();
+
+  const tree = currentTree();
+  if (tree[0]) {
+    state.selectedId = tree[0].id;
+    state.expandedNodes.clear();
+    state.expandedNodes.add(tree[0].id);
+  } else {
+    state.selectedId = null;
+    state.expandedNodes.clear();
+  }
+  // 切换平台时回到总览，避免选中态错位
+  state.activeTab = 'overview';
+  syncTabUI('overview');
+
+  // 同步刷新总览数据
+  state.overviewData = null;
+  try {
+    const ovResp = await fetch(`${API_BASE}/dashboard/overview?platform=${state.platform}`);
+    if (ovResp.ok) {
+      const ovJ = await ovResp.json();
+      if (ovJ.success && ovJ.data && ovJ.data.data_status === 'real') state.overviewData = ovJ.data;
+    }
+  } catch (_) { /* 静默 */ }
+
+  renderAll();
+}
+
+function onSearch(q) {
+  state.searchQuery = q;
+  renderSidebar();
+}
+
+function escapeHtml(s) {
+  if (s == null) return '';
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function renderAll() {
+  renderSidebar();
+  renderHeader();
+  renderKpi();
+  renderActiveTab();
+}
+
+function renderActiveTab() {
+  Object.keys(state.charts).forEach(destroyChart);
+  const topKpi = document.getElementById('kpi-grid');
+  const scope = document.getElementById('kpi-scope');
+
+  if (state.activeTab === 'overview') {
+    if (topKpi) topKpi.style.display = 'none';
+    if (scope) scope.style.display = 'none';
+    renderOverviewTab();
+    return;
+  }
+
+  // 类目详情页：显示顶部 KPI 和 scope header
+  if (topKpi) topKpi.style.display = '';
+  if (scope) {
+    scope.style.display = '';
+    const node = findNode(currentTree(), state.selectedId);
+    const detailEl = document.getElementById('kpi-scope-detail');
+    const tagEl = document.getElementById('kpi-scope-tag');
+    if (node && detailEl) {
+      const path = getPath(currentTree(), node.id, []) || [node];
+      detailEl.textContent = path.map(p => p.cn).join(' › ') + ' · ' + levelLabel(node.level);
+    }
+    // 类目指标当前都是演示数据（等爬虫接入）
+    if (tagEl) {
+      tagEl.textContent = '演示数据 · 等待每日抓取';
+      tagEl.className = 'scope-tag demo';
+    }
+  }
+
+  if (state.activeTab === 'market') renderMarketTab();
+  else if (state.activeTab === 'competitor') renderCompetitorTab();
+  else if (state.activeTab === 'keyword') renderKeywordTab();
+  else if (state.activeTab === 'strategy') renderStrategyTab();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  INIT: Load real data or fallback
+// ═══════════════════════════════════════════════════════════════════
+async function init() {
+  setChartDefaults();
+  await loadPools();  // 启动时从 API + localStorage 加载池子
+
+  let loaded = false;
+
+  // ── 优先：从后端 FastAPI 加载（http://localhost:8000） ──
+  try {
+    const [ozonResp, wbResp, bootResp] = await Promise.all([
+      fetch(`${API_BASE}/categories/tree?platform=OZON`),
+      fetch(`${API_BASE}/categories/tree?platform=WB`),
+      fetch(`${API_BASE}/dashboard/bootstrap?platform=OZON`),
+    ]);
+    if (!ozonResp.ok) throw new Error('OZON ' + ozonResp.status);
+
+    const ozonJ = await ozonResp.json();
+    if (!ozonJ.success || !ozonJ.data || !Array.isArray(ozonJ.data.nodes)) throw new Error('OZON 响应格式错');
+    const ozonRows = ozonJ.data.nodes.filter(r => !truthy(r.disabled));
+    state.treeByPlatform.OZON = buildTreeFromFlat(ozonRows);
+
+    if (wbResp.ok) {
+      const wbJ = await wbResp.json();
+      if (wbJ.success && wbJ.data && Array.isArray(wbJ.data.nodes)) {
+        const wbRows = wbJ.data.nodes.filter(r => !truthy(r.disabled));
+        state.treeByPlatform.WB = buildTreeFromFlat(wbRows);
+      }
+    }
+
+    if (bootResp.ok) {
+      const bj = await bootResp.json();
+      if (bj.success && bj.data && bj.data.tree_stats) {
+        const ts = bj.data.tree_stats;
+        state.fullStats = { l1: ts.l1, l2: ts.l2, l3: ts.l3 };
+        document.getElementById('stat-l1').textContent = ts.l1;
+        document.getElementById('stat-l2').textContent = ts.l2;
+        document.getElementById('stat-l3').textContent = ts.l3.toLocaleString();
+      }
+    }
+
+    state.isRealData = true;
+    loaded = true;
+    console.log(`[Seerfar] ✓ 从后端 API 加载真实数据`);
+
+    // 顺带加载总览数据（不阻塞主流程）
+    try {
+      const ovResp = await fetch(`${API_BASE}/dashboard/overview?platform=${state.platform}`);
+      if (ovResp.ok) {
+        const ovJ = await ovResp.json();
+        if (ovJ.success && ovJ.data && ovJ.data.data_status === 'real') {
+          state.overviewData = ovJ.data;
+        }
+      }
+    } catch (_) { /* overview 可选，失败静默 */ }
+  } catch (apiErr) {
+    console.warn('[Seerfar] 后端 API 不可用:', apiErr.message);
+  }
+
+  // ── 回退 1：从本地 JSON 加载 ──
+  if (!loaded) {
+    try {
+      const res = await fetch('./data/mapping/seerfar_category_mapping.json');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const flat = await res.json();
+      if (!Array.isArray(flat) || flat.length < 100) throw new Error('数据格式异常');
+
+      const ozonRows = flat.filter(r => r.platform === 'OZON' && !truthy(r.disabled));
+      const wbRows = flat.filter(r => r.platform === 'WB' && !truthy(r.disabled));
+      state.treeByPlatform = {
+        OZON: buildTreeFromFlat(ozonRows),
+        WB: buildTreeFromFlat(wbRows),
+      };
+
+      const ozonL1 = ozonRows.filter(r => parseInt(r.level) === 1).length;
+      const ozonL2 = ozonRows.filter(r => parseInt(r.level) === 2).length;
+      const ozonL3 = ozonRows.filter(r => parseInt(r.level) === 3).length;
+      state.fullStats = { l1: ozonL1, l2: ozonL2, l3: ozonL3 };
+      document.getElementById('stat-l1').textContent = ozonL1;
+      document.getElementById('stat-l2').textContent = ozonL2;
+      document.getElementById('stat-l3').textContent = ozonL3.toLocaleString();
+
+      state.isRealData = true;
+      loaded = true;
+      console.log('[Seerfar] ✓ 从本地 JSON 加载（后端未启动）');
+    } catch (jsonErr) {
+      console.warn('[Seerfar] 本地 JSON 加载失败:', jsonErr.message);
+    }
+  }
+
+  // ── 回退 2：演示数据 ──
+  if (!loaded) {
+    document.getElementById('hint').classList.add('show');
+    state.fullStats = { l1: 27, l2: 600, l3: 9000 };
+    document.getElementById('stat-l1').textContent = '27';
+    document.getElementById('stat-l2').textContent = '600';
+    document.getElementById('stat-l3').textContent = '9000';
+  }
+
+  // ── 回灌评分：把 selection_dashboard 的评分注入类目树 ──
+  // 类目树本身不带 score（不管是 API / 本地 JSON / mock 都可能没有），
+  // 这里始终尝试 merge 一遍 category_scores.json，已有 score 不覆盖。
+  try {
+    // 两路加载:1) 后端 API(http:// 打开时最稳),2) 相对路径(file:// 离线场景)
+    let scoreMap = null;
+    try {
+      const sRes = await fetch(`${API_BASE}/api/dashboard/category-scores`, {cache: 'no-store'});
+      if (sRes.ok) {
+        const sJson = await sRes.json();
+        scoreMap = (sJson.data && typeof sJson.data === 'object') ? sJson.data : sJson;
+      }
+    } catch (_) { /* 后端不通 → 走下面相对路径 */ }
+    if (!scoreMap) {
+      const sRes = await fetch('./data/mapping/category_scores.json', {cache: 'no-store'});
+      if (sRes.ok) scoreMap = await sRes.json();
+    }
+    if (scoreMap && typeof scoreMap === 'object') {
+      let hit = 0, scanned = 0;
+      function inject(nodes) {
+        for (const n of nodes) {
+          scanned++;
+          const s = scoreMap[n.cn];
+          if (s) {
+            // 强制覆盖 score（之前可能是 undefined / 0）
+            n.score = s.score;
+            if (!n.growth) n.growth = s.growth;
+            if (!n.cross)  n.cross  = s.cross;
+            if (!n.risk)   n.risk   = s.risk;
+            if (!n.sales)  n.sales  = s.sales;
+            if (!n.ru)     n.ru     = s.ru;
+            hit++;
+          }
+          if (n.children && n.children.length) inject(n.children);
+        }
+      }
+      Object.values(state.treeByPlatform).forEach(t => inject(t));
+      console.log(`[Seerfar] 注入评分：${hit}/${scanned} 个类目命中（评分表 ${Object.keys(scoreMap).length} 条）`);
+    } else {
+      console.warn('[Seerfar] category_scores.json 两路加载都失败(API + 相对路径)');
+    }
+  } catch (e) {
+    console.warn('[Seerfar] category_scores.json 加载失败:', e.message);
+  }
+
+  // 默认选中当前平台第一个 L1
+  const tree0 = state.treeByPlatform[state.platform];
+  if (tree0 && tree0[0]) {
+    state.selectedId = tree0[0].id;
+    state.expandedNodes.add(tree0[0].id);
+  }
+
+  document.getElementById('loading').style.display = 'none';
+  document.getElementById('app').style.display = 'grid';
+  renderAll();
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Toolbar buttons: 同步数据 / 生成日报
+// ═══════════════════════════════════════════════════════════════
+function toast(msg, level = 'info') {
+  // 简易 toast：右下角 4 秒淡出
+  let t = document.getElementById('__toast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = '__toast';
+    Object.assign(t.style, {
+      position: 'fixed', right: '24px', bottom: '24px', zIndex: 9999,
+      padding: '12px 18px', borderRadius: '10px', fontSize: '13px',
+      maxWidth: '460px', boxShadow: '0 10px 30px rgba(15,23,42,.18)',
+      fontFamily: 'inherit', whiteSpace: 'pre-line', lineHeight: '1.5',
+    });
+    document.body.appendChild(t);
+  }
+  const colors = {
+    info:    { bg: '#1e293b', fg: 'white' },
+    success: { bg: '#10b981', fg: 'white' },
+    warn:    { bg: '#f59e0b', fg: 'white' },
+    error:   { bg: '#ef4444', fg: 'white' },
+  }[level] || { bg: '#1e293b', fg: 'white' };
+  t.style.background = colors.bg;
+  t.style.color = colors.fg;
+  t.textContent = msg;
+  t.style.display = 'block';
+  clearTimeout(t._h);
+  t._h = setTimeout(() => { t.style.display = 'none'; }, 4500);
+}
+
+async function doSyncData() {
+  const btn = document.getElementById('btnSync');
+  if (!btn) return;
+  const orig = btn.textContent;
+  btn.disabled = true; btn.textContent = '同步中…';
+  toast('开始扫描 data/date_now/ 并导入...', 'info');
+  try {
+    const r = await fetch(`${API_BASE}/import/auto-scan`, { method: 'POST' });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const j = await r.json();
+    if (j.success === false) throw new Error(j.error || j.message || '失败');
+    const d = j.data || j;
+    const imported = (d.results || []).filter(x => x.inserted > 0).length;
+    const total = (d.results || []).reduce((s, x) => s + (x.inserted || 0), 0);
+    toast(`✓ 同步完成：${imported} 个文件，共 ${total} 行入库`, 'success');
+  } catch (e) {
+    const isNet = /Failed to fetch|NetworkError|ERR_CONNECTION/.test(e.message);
+    toast(isNet
+      ? '后端未启动 (localhost:8000)。\n请先启动 backend：\n  cd backend && uvicorn main:app --reload'
+      : `同步失败：${e.message}`, isNet ? 'warn' : 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = orig;
+  }
+}
+
+async function doDailyReport() {
+  const btn = document.getElementById('btnDaily');
+  if (!btn) return;
+  const orig = btn.textContent;
+  btn.disabled = true; btn.textContent = '运行中…';
+  toast('已后台启动今日流水线，预计 30-60 秒...', 'info');
+  try {
+    const r = await fetch(`${API_BASE}/ops/run-daily-pipeline`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ triggered_by: 'dashboard', do_orchestrate: false }),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const j = await r.json();
+    if (j.success === false) throw new Error(j.error || j.message || '失败');
+    const runId = (j.data && j.data.run_id) || j.run_id;
+    toast(`✓ 流水线已启动：${runId || '运行中'}\n详细进度看 react_replay.html → 今日运营 Tab`, 'success');
+    // 轮询一次结果，10 秒后给个状态
+    setTimeout(async () => {
+      try {
+        const list = await fetch(`${API_BASE}/ops/pipeline-runs?limit=1`).then(r => r.json());
+        const latest = (list.data || [])[0];
+        if (latest) {
+          toast(`流水线状态：${latest.status}\nImport=${latest.import_status||'?'} Score=${latest.score_status||'?'} Selection=${latest.selection_status||'?'}`,
+                latest.status === 'success' ? 'success' : 'info');
+        }
+      } catch (_) {}
+    }, 10000);
+  } catch (e) {
+    const isNet = /Failed to fetch|NetworkError|ERR_CONNECTION/.test(e.message);
+    toast(isNet
+      ? '后端未启动 (localhost:8000)。\n生成日报需要 backend 跑流水线。\n  cd backend && uvicorn main:app --reload'
+      : `启动失败：${e.message}`, isNet ? 'warn' : 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = orig;
+  }
+}
+
+init();
+</script>
+</body>
+</html>

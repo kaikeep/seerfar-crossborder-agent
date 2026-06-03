@@ -1,0 +1,12 @@
+# 开发期依赖 (测试 / 静态检查 / 锁工具)。不进生产镜像。
+-c requirements.txt
+
+pytest
+pytest-cov
+pytest-asyncio
+httpx
+ruff
+black
+mypy
+pip-tools
+pre-commit

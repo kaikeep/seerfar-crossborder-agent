@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: celery-worker
+  namespace: seerfar
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: celery-worker }
+  template:
+    metadata:
+      labels: { app: celery-worker }
+    spec:
+      containers:
+        - name: worker
+          image: ghcr.io/ORG/REPO/api:latest
+          workingDir: /app/backend
+          command: ["celery", "-A", "tasks.celery_app", "worker", "-l", "info", "-Q", "default,llm,import", "-c", "2"]
+          envFrom:
+            - configMapRef: { name: seerfar-config }
+            - secretRef: { name: seerfar-secret }
+          resources:
+            requests: { cpu: "500m", memory: "512Mi" }
+            limits: { cpu: "2", memory: "2Gi" }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: celery-beat
+  namespace: seerfar
+spec:
+  replicas: 1   # beat 必须单实例, 避免重复调度
+  selector:
+    matchLabels: { app: celery-beat }
+  template:
+    metadata:
+      labels: { app: celery-beat }
+    spec:
+      containers:
+        - name: beat
+          image: ghcr.io/ORG/REPO/api:latest
+          workingDir: /app/backend
+          command: ["celery", "-A", "tasks.celery_app", "beat", "-l", "info"]
+          envFrom:
+            - configMapRef: { name: seerfar-config }
+            - secretRef: { name: seerfar-secret }
+          resources:
+            requests: { cpu: "100m", memory: "128Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }

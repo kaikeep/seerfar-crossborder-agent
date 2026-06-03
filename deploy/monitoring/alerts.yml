@@ -1,0 +1,60 @@
+groups:
+  - name: seerfar-slo
+    rules:
+      - alert: ApiHighErrorRate
+        expr: |
+          sum(rate(seerfar_http_requests_total{status=~"5.."}[5m]))
+            / clamp_min(sum(rate(seerfar_http_requests_total[5m])), 1) > 0.02
+        for: 3m
+        labels: { severity: critical }
+        annotations:
+          summary: "API 5xx 错误率 > 2%"
+          description: "近 5 分钟 5xx 比例 {{ $value | humanizePercentage }}, 持续 3 分钟。"
+
+      - alert: ApiHighLatencyP95
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(seerfar_http_request_duration_seconds_bucket{path!~".*(sourcing|listing|run-full|jobs).*"}[5m])) by (le)
+          ) > 1
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "API p95 延迟 > 1s (排除长任务)"
+          description: "p95 = {{ $value }}s, 持续 5 分钟。"
+
+      - alert: SourcingSuccessRateLow
+        expr: |
+          sum(rate(seerfar_sourcing_outcome_total{outcome="success"}[1h]))
+            / clamp_min(sum(rate(seerfar_sourcing_outcome_total[1h])), 1) < 0.8
+        for: 1h
+        labels: { severity: warning }
+        annotations:
+          summary: "Sourcing 成功率 < 80%"
+          description: "近 1 小时找货源成功率 {{ $value | humanizePercentage }}。检查 Ollama / 1688 CSV。"
+
+      - alert: LlmLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum(rate(seerfar_llm_latency_seconds_bucket[10m])) by (le)) > 60
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "LLM p95 延迟 > 60s"
+          description: "模型可能在冷启动或显存不足。p95 = {{ $value }}s。"
+
+      - alert: ApiDown
+        expr: up{job="seerfar-api"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "API 抓取目标 down"
+          description: "Prometheus 抓不到 backend-api /metrics 超过 1 分钟。"
+
+      - alert: NoSeerfarDataToday
+        expr: |
+          (time() - max(seerfar_candidate_created_total) * 0) >= 0
+          and increase(seerfar_candidate_created_total[24h]) == 0
+        for: 30m
+        labels: { severity: info }
+        annotations:
+          summary: "24h 内无新候选生成"
+          description: "可能 Seerfar 数据没导入或 pipeline 没跑。"

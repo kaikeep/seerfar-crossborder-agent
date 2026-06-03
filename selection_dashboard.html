@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Seerfar 选品漏斗 · 候选池看板</title>
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#f6f8f5;--white:#fff;--border:#e8ede8;
+  --text:#0f172a;--muted:#64748b;--light:#94a3b8;
+  --accent:#10b981;--accent-light:#d1fae5;--accent-dark:#059669;--accent-soft:#ecfdf5;
+  --rose:#ef4444;--rose-light:#fee2e2;
+  --amber:#f59e0b;--amber-light:#fef3c7;
+  --blue:#3b82f6;--blue-light:#dbeafe;
+  --purple:#8b5cf6;--purple-light:#ede9fe;
+  --radius:16px;--radius-sm:10px;--radius-xs:8px;
+  --shadow:0 1px 3px rgba(15,23,42,.06);--shadow-md:0 4px 12px rgba(15,23,42,.08);
+}
+body{font-family:'PingFang SC','Microsoft YaHei',-apple-system,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);font-size:13px;line-height:1.5}
+
+#app{display:grid;grid-template-columns:260px 1fr;min-height:100vh}
+#sidebar{background:var(--white);height:100vh;position:sticky;top:0;overflow-y:auto;padding:20px;border-right:1px solid var(--border)}
+#main{padding:20px 24px;overflow:hidden;min-width:0}
+
+.s-badge{display:inline-block;background:var(--accent-light);color:var(--accent-dark);font-size:11px;font-weight:600;padding:3px 12px;border-radius:20px;margin-bottom:10px}
+.s-title{font-size:18px;font-weight:700}
+.s-desc{font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.6}
+
+.funnel-step{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-top:6px;border-radius:var(--radius-xs);cursor:pointer;border:none;background:transparent;width:100%;text-align:left;color:var(--text);transition:background .15s}
+.funnel-step:hover{background:#f1f5f9}
+.funnel-step.active{background:var(--accent);color:white}
+.funnel-step .idx{width:24px;height:24px;border-radius:50%;background:#f1f5f9;color:var(--muted);font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.funnel-step.active .idx{background:rgba(255,255,255,.25);color:white}
+.funnel-step .nm{font-size:13px;font-weight:600;line-height:1.2}
+.funnel-step .ct{font-size:10.5px;opacity:.7;margin-top:2px}
+.funnel-step.active .ct{opacity:.85}
+.funnel-step .arrow{margin-left:auto;font-size:14px;opacity:.4}
+
+.section-title{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--light);margin:18px 8px 6px;font-weight:600}
+
+.meta-box{background:var(--accent-soft);border:1px solid #a7f3d0;border-radius:var(--radius-xs);padding:10px 12px;margin-top:14px;font-size:11px;color:var(--accent-dark);line-height:1.6}
+
+/* main */
+.page-header{background:var(--white);border-radius:var(--radius);padding:20px 24px;margin-bottom:16px;box-shadow:var(--shadow)}
+.page-header h1{font-size:22px;font-weight:700;letter-spacing:-.2px}
+.page-header .sub{font-size:12px;color:var(--muted);margin-top:6px}
+.kpi-row{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:16px}
+.kpi{background:var(--white);border-radius:var(--radius-sm);padding:14px 16px;box-shadow:var(--shadow)}
+.kpi .lbl{font-size:11px;color:var(--muted)}
+.kpi .v{font-size:20px;font-weight:700;margin-top:4px}
+.kpi .v.green{color:var(--accent-dark)}
+.kpi .v.amber{color:var(--amber)}
+.kpi .v.rose{color:var(--rose)}
+.kpi .v.blue{color:var(--blue)}
+
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.toolbar input,.toolbar select{padding:7px 12px;border:1px solid var(--border);border-radius:var(--radius-xs);font-size:12px;background:white;font-family:inherit;outline:none}
+.toolbar input:focus,.toolbar select:focus{border-color:var(--accent)}
+.toolbar input{min-width:240px}
+.chip{padding:5px 12px;border-radius:20px;font-size:11.5px;font-weight:600;cursor:pointer;border:1px solid var(--border);background:white;color:var(--muted);transition:all .15s}
+.chip.active{background:var(--accent);color:white;border-color:var(--accent)}
+.chip.A.active{background:#10b981;border-color:#10b981}
+.chip.B.active{background:#3b82f6;border-color:#3b82f6}
+.chip.C.active{background:#f59e0b;border-color:#f59e0b}
+.chip.D.active{background:#94a3b8;border-color:#94a3b8}
+
+.table-card{background:var(--white);border-radius:var(--radius);padding:0;box-shadow:var(--shadow);overflow:hidden}
+.table-wrap{overflow-x:auto;max-height:calc(100vh - 280px)}
+table{width:100%;border-collapse:collapse;font-size:12px}
+thead{position:sticky;top:0;background:#f8fafc;z-index:1}
+thead th{padding:11px 12px;text-align:left;font-weight:600;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.3px;border-bottom:1px solid var(--border);white-space:nowrap;cursor:pointer;user-select:none}
+thead th:hover{color:var(--text)}
+thead th.sort-asc::after{content:' ▲';color:var(--accent)}
+thead th.sort-desc::after{content:' ▼';color:var(--accent)}
+tbody td{padding:10px 12px;border-bottom:1px solid #f1f5f9;vertical-align:middle;white-space:nowrap}
+tbody tr:hover{background:#f8fafc}
+tbody tr.row-A{background:linear-gradient(90deg,#ecfdf5 0%,white 12%)}
+
+.mode-chip{display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:10px;font-size:10.5px;font-weight:600;white-space:nowrap}
+.mode-chip.cross{background:#dbeafe;color:#1e40af}
+.mode-chip.local{background:#d1fae5;color:#065f46}
+.mode-chip.undecided{background:#f1f5f9;color:#64748b}
+
+.grade{display:inline-block;width:22px;height:22px;border-radius:50%;font-size:11px;font-weight:700;text-align:center;line-height:22px;color:white}
+.grade.A{background:#10b981}
+.grade.B{background:#3b82f6}
+.grade.C{background:#f59e0b}
+.grade.D{background:#94a3b8}
+
+.score{font-weight:700;font-variant-numeric:tabular-nums}
+.score.A{color:#059669}
+.score.B{color:#2563eb}
+.score.C{color:#b45309}
+.score.D{color:#64748b}
+
+.bar{display:inline-block;width:60px;height:6px;background:#f1f5f9;border-radius:3px;overflow:hidden;vertical-align:middle;margin-right:6px}
+.bar > i{display:block;height:100%;background:linear-gradient(90deg,#10b981,#34d399)}
+
+.thumb{width:38px;height:38px;border-radius:6px;object-fit:cover;background:#f1f5f9;border:1px solid var(--border)}
+.cell-title{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:middle}
+.cell-title a{color:var(--text);text-decoration:none}
+.cell-title a:hover{color:var(--accent-dark);text-decoration:underline}
+
+.num{font-variant-numeric:tabular-nums;text-align:right}
+.pct-pos{color:var(--accent-dark);font-weight:600}
+.pct-neg{color:var(--rose);font-weight:600}
+
+.empty{padding:40px;text-align:center;color:var(--muted)}
+.empty h3{font-size:16px;color:var(--text);margin-bottom:6px}
+
+.legend{display:flex;gap:14px;align-items:center;font-size:11px;color:var(--muted);margin-top:6px;flex-wrap:wrap}
+.legend > span{display:flex;align-items:center;gap:5px}
+
+/* ── Top opportunities header ── */
+.top-board{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px}
+.top-card{background:var(--white);border-radius:var(--radius);padding:18px 20px;box-shadow:var(--shadow)}
+.top-card h3{font-size:14px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:6px;margin-bottom:12px}
+.top-card h3 .ic{font-size:16px}
+.top-card h3 .count{font-size:11px;font-weight:500;color:var(--muted);margin-left:auto}
+.top-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #f1f5f9;cursor:pointer;transition:background .15s}
+.top-row:hover{background:#f8fafc;margin:0 -8px;padding:8px;border-radius:6px}
+.top-row:last-child{border-bottom:none}
+.top-row .rk{width:18px;color:var(--muted);font-size:11px;font-weight:700;text-align:center;flex-shrink:0}
+.top-row .rk.gold{color:#f59e0b}
+.top-row .nm{flex:1;font-size:12.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top-row .nm .ru{font-size:11px;color:var(--muted);margin-left:6px}
+.top-row .sc{font-size:13px;font-weight:700;color:var(--accent-dark);font-variant-numeric:tabular-nums;flex-shrink:0}
+.top-row .meta{font-size:10.5px;color:var(--muted);flex-shrink:0;width:64px;text-align:right}
+
+/* ── Diff banner ── */
+.diff-banner{background:var(--accent-soft);border:1px solid #a7f3d0;border-radius:var(--radius-sm);padding:10px 16px;margin-bottom:16px;display:flex;align-items:center;gap:14px;font-size:12px;color:var(--accent-dark);flex-wrap:wrap}
+.diff-banner.warn{background:#fef3c7;border-color:#fde68a;color:#92400e}
+.diff-banner b{font-weight:700}
+.diff-banner .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);display:inline-block}
+.diff-banner .delta-pos{color:var(--accent-dark);font-weight:700}
+.diff-banner .delta-neg{color:var(--rose);font-weight:700}
+
+/* ── Sourcing 触发按钮(操作列) ── */
+.src-btn{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:14px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:white;white-space:nowrap;text-decoration:none;transition:all .15s}
+.src-btn:hover{background:var(--accent-dark);border-color:var(--accent-dark)}
+.src-btn.running{background:#fef3c7;color:#92400e;border-color:#fde68a;cursor:default}
+.src-btn.done{background:white;color:var(--accent-dark);border-color:var(--accent)}
+.src-btn.done:hover{background:var(--accent-soft)}
+.src-btn.fail{background:#fee2e2;color:#b91c1c;border-color:#fecaca}
+.src-btn.fail:hover{background:#fecaca}
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <div class="s-badge">SEERFAR · OZON</div>
+    <div class="s-title">选品漏斗 <span style="background:#16a34a;color:#fff;border-radius:8px;font-size:10px;padding:1px 6px;">0528d</span></div>
+    <div class="s-desc">类目 → 关键词 → 标签 → 商品 → 品牌/店铺 验证</div>
+
+    <div class="section-title">漏斗层级</div>
+    <nav id="funnel"></nav>
+
+    <div class="section-title">评分图例</div>
+    <div class="legend">
+      <span><i class="grade A"></i> A 立即打样</span>
+      <span><i class="grade B"></i> B 持续观察</span>
+      <span><i class="grade C"></i> C 谨慎记录</span>
+      <span><i class="grade D"></i> D 淘汰</span>
+    </div>
+
+    <div class="meta-box" id="metaBox">加载中...</div>
+  </aside>
+
+  <main id="main">
+    <div class="page-header">
+      <h1 id="pageTitle">类目机会</h1>
+      <div class="sub" id="pageSub">类目层 · 销售额/增长/竞争/利润/风险 加权评分</div>
+      <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <button id="runSelBtn" onclick="runSelection()"
+          style="padding:6px 14px;border:none;border-radius:6px;background:#2563eb;color:#fff;cursor:pointer;font-size:13px;">
+          ▶ 运行每日选品（生成候选）
+        </button>
+        <a href="react_replay.html"
+          style="padding:6px 14px;border:1px solid var(--line,#d1d5db);border-radius:6px;color:#374151;text-decoration:none;font-size:13px;">
+          → 候选执行台 (react_replay)
+        </a>
+        <span id="runSelMsg" style="font-size:12px;color:var(--muted,#6b7280)"></span>
+      </div>
+    </div>
+
+    <div class="kpi-row" id="kpiRow"></div>
+
+    <div id="diffBanner" style="display:none"></div>
+
+    <div id="reconcileBanner" style="display:none"></div>
+
+    <div class="top-board" id="topBoard"></div>
+
+    <div class="toolbar">
+      <input id="search" placeholder="搜索（中文/俄文）..." />
+      <div id="gradeChips" style="display:flex;gap:6px">
+        <button class="chip active" data-g="">全部</button>
+        <button class="chip A" data-g="A">A 级</button>
+        <button class="chip B" data-g="B">B 级</button>
+        <button class="chip C" data-g="C">C 级</button>
+        <button class="chip D" data-g="D">D 级</button>
+      </div>
+      <div id="modeChips" style="display:none;gap:6px">
+        <button class="chip active" data-m="">不限模式</button>
+        <button class="chip" data-m="CROSSBORDER_FBP">🌐 跨境</button>
+        <button class="chip" data-m="DOMESTIC_FBS">🏠 本土</button>
+        <button class="chip" data-m="UNDECIDED">❓ 待定</button>
+      </div>
+      <select id="sortSel"></select>
+      <span style="color:var(--muted);font-size:11px;margin-left:auto" id="rowInfo"></span>
+    </div>
+
+    <div class="table-card">
+      <div class="table-wrap">
+        <table id="dataTable">
+          <thead><tr id="thead"></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="selection_data.js"></script>
+<script>
+/* ---------- backend connection ---------- */
+const API_BASE = 'http://localhost:8000';   // 改成自己的后端地址即可
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* 当前正在运行 / 已完成的 sourcing 任务,key 用商品 title(够稳定);
+   re-render 不丢状态,避免重复点 */
+const _sourcingState = new Map();   // key -> {state:'running'|'done'|'fail', task_id, count, err}
+
+function _renderSrcCell(r) {
+  const key = r.title || r.url || '';
+  const st = _sourcingState.get(key);
+  if (st?.state === 'running') return `<span class="src-btn running">⏳ 运行中</span>`;
+  if (st?.state === 'done')    return `<a class="src-btn done" href="${API_BASE}/docs#/default/sourcing_task_detail_api_agents_sourcing_tasks__task_id__get" target="_blank" title="点击查 API,或在 react_replay 查看完整步骤">✓ ${st.count} 供应商</a>`;
+  if (st?.state === 'fail')    return `<button class="src-btn fail" data-title="${esc(r.title)}" data-cat="${esc(r.category)}" data-price="${r.price || 0}" onclick="triggerSourcing(this)" title="${esc(st.err || '')}">✗ 重试</button>`;
+  return `<button class="src-btn" data-title="${esc(r.title)}" data-cat="${esc(r.category)}" data-price="${r.price || 0}" onclick="triggerSourcing(this)">+ 找货源</button>`;
+}
+
+function _toast(msg, type='info', ms=3500) {
+  let box = document.getElementById('__srcToast');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = '__srcToast';
+    Object.assign(box.style, {position:'fixed', right:'24px', bottom:'24px', zIndex:9999,
+      display:'flex', flexDirection:'column', gap:'8px', alignItems:'flex-end'});
+    document.body.appendChild(box);
+  }
+  const bg = type === 'success' ? '#10b981' : type === 'error' ? '#ef4444' : '#3b82f6';
+  const t = document.createElement('div');
+  Object.assign(t.style, {background:bg, color:'white', padding:'10px 16px', borderRadius:'8px',
+    fontSize:'13px', maxWidth:'460px', boxShadow:'0 10px 30px rgba(15,23,42,.18)'});
+  t.innerHTML = msg;
+  box.appendChild(t);
+  setTimeout(() => t.remove(), ms);
+}
+
+// 手动把某个类目加入候选池(进入 react_replay 可执行)
+async function addToCandidatePool(btn) {
+  const name = btn.dataset.name || '';
+  const score = parseFloat(btn.dataset.score) || null;
+  const price = parseFloat(btn.dataset.price) || null;
+  if (!name) { _toast('名称缺失', 'error'); return; }
+  btn.disabled = true; const orig = btn.textContent; btn.textContent = '⏳ 加入中…';
+  try {
+    const r = await fetch(`${API_BASE}/api/candidates`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name_cn: name, opportunity_score: score, price_rub: price }),
+    });
+    const j = await r.json();
+    if (j.success === false) throw new Error(j.error || j.message || '加入失败');
+    btn.textContent = '✓ 已加入'; btn.style.background = '#bbf7d0';
+    const linked = j.data?.category_linked;
+    _toast(`已加入候选池: <strong>${esc(name.slice(0,30))}</strong>` +
+           (linked ? '(已关联类目)' : '(未匹配到类目，listing 依据较弱)') +
+           ` → <a href="react_replay.html" style="color:#fff;text-decoration:underline">去执行台</a>`,
+           'success', 6000);
+  } catch (e) {
+    btn.disabled = false; btn.textContent = orig;
+    _toast('加入失败: ' + e.message, 'error');
+  }
+}
+
+// 运行每日选品流水线(导入→评分→选品),生成 product_candidate 候选
+async function runSelection() {
+  const btn = document.getElementById('runSelBtn');
+  const msg = document.getElementById('runSelMsg');
+  if (!confirm('运行每日选品?\n流程: 导入今日CSV → 评分 → 选品(LLM,约30-60s)。\n生成的候选会出现在 react_replay 候选执行台。')) return;
+  btn.disabled = true;
+  const orig = btn.textContent;
+  btn.textContent = '⏳ 选品运行中…';
+  msg.textContent = '已启动,正在轮询结果…';
+  try {
+    const r = await fetch(`${API_BASE}/api/ops/run-daily-pipeline`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ triggered_by: 'selection_dashboard', do_orchestrate: false }),
+    });
+    const j = await r.json();
+    if (j.success === false) throw new Error(j.error || j.message || '启动失败');
+
+    // 轮询最新一次执行
+    let n = 0;
+    const poll = setInterval(async () => {
+      n++;
+      try {
+        const list = await (await fetch(`${API_BASE}/api/ops/pipeline-runs?limit=1`, { cache: 'no-store' })).json();
+        const latest = (list.data || [])[0];
+        if (!latest) { msg.textContent = `查询中…(${n})`; return; }
+        if (latest.status === 'running') {
+          msg.textContent = `运行中: 导入${latest.import_status||'…'} / 评分${latest.score_status||'…'} / 选品${latest.selection_status||'…'} (第${n}次查询)`;
+          return;
+        }
+        clearInterval(poll);
+        btn.disabled = false; btn.textContent = orig;
+        // 候选数量藏在 selection_summary JSON 的 candidates_saved 数组里
+        let picked = '?';
+        try {
+          const ss = typeof latest.selection_summary === 'string'
+            ? JSON.parse(latest.selection_summary) : (latest.selection_summary || {});
+          if (Array.isArray(ss.candidates_saved)) picked = ss.candidates_saved.length;
+        } catch (_) {}
+        if (latest.status === 'success') {
+          msg.innerHTML = `✅ 完成,生成候选 <strong>${picked}</strong> 个 → <a href="react_replay.html">去候选执行台查看</a>`;
+          _toast(`选品完成,生成 ${picked} 个候选。去 react_replay 执行。`, 'success', 6000);
+        } else {
+          msg.innerHTML = `⚠️ 结束(status=${esc(latest.status)})。常见原因: 今日未导入 Seerfar CSV。错误: ${esc(latest.error_message||latest.import_status||'见后端日志')}`;
+        }
+      } catch (e) { msg.textContent = '轮询异常: ' + e.message; }
+      if (n > 36) { clearInterval(poll); btn.disabled = false; btn.textContent = orig; }  // 3min 兜底
+    }, 5000);
+  } catch (e) {
+    btn.disabled = false; btn.textContent = orig;
+    msg.textContent = '启动失败: ' + e.message;
+    _toast('启动失败: ' + e.message, 'error');
+  }
+}
+
+async function triggerSourcing(btn) {
+  const title = btn.dataset.title;
+  const cat = btn.dataset.cat;
+  const price = parseFloat(btn.dataset.price) || 0;
+  if (!title) { _toast('商品标题缺失,无法找货源', 'error'); return; }
+  if (price <= 0) { _toast('商品售价缺失,无法计算目标利润', 'error'); return; }
+
+  _sourcingState.set(title, {state:'running'});
+  renderTable();
+  _toast(`🔍 已启动找货源任务: <strong>${esc(title.slice(0,40))}</strong><br>预计 30s-3min,请耐心等待...`, 'info', 6000);
+
+  try {
+    const r = await fetch(`${API_BASE}/api/agents/sourcing`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        product_name_cn: cat || title,   // 拿类目中文名做主关键词;若类目空兜底用 title
+        product_name_ru: title,          // Ozon 标题大概率是俄语
+        target_category: cat,
+        target_price_rub: price,
+        platform: 'OZON',
+        max_steps: 20,
+      }),
+    });
+    if (!r.ok) {
+      const txt = await r.text();
+      throw new Error(`HTTP ${r.status}: ${txt.slice(0,200)}`);
+    }
+    const json = await r.json();
+    if (!json.success) throw new Error(json.error || json.message || '后端返回失败');
+
+    const d = json.data || {};
+    // SourcingReAct 返回的 final_answer 里有 best_candidates(LLM 写的) 或 candidates(fallback);
+    // 如果都没有,看 history 里 save_sourcing_result 调用是否成功
+    const suppliers =
+      (d.final_answer?.best_candidates?.length)
+      ?? (d.final_answer?.candidates?.length)
+      ?? (d.history?.find(h => h.action === 'save_sourcing_result' && h.ok) ? '✓' : 0);
+    _sourcingState.set(title, {state:'done', task_id:d.task_id, count:suppliers});
+    renderTable();
+    _toast(`✓ 找货源完成 (${d.steps_taken} 步, ${suppliers} 个供应商)<br>task: <code>${esc(d.task_id || '?')}</code>`, 'success', 6000);
+  } catch (e) {
+    _sourcingState.set(title, {state:'fail', err: e.message});
+    renderTable();
+    _toast(`✗ 找货源失败: ${esc(e.message)}`, 'error', 8000);
+  }
+}
+
+/* ---------- format helpers ---------- */
+const fmtInt = v => v == null ? '—' : Math.round(v).toLocaleString();
+const fmtMoney = v => {
+  if (v == null) return '—';
+  if (v >= 1e9) return (v/1e9).toFixed(2) + 'B ₽';
+  if (v >= 1e6) return (v/1e6).toFixed(2) + 'M ₽';
+  if (v >= 1e3) return (v/1e3).toFixed(1) + 'K ₽';
+  return Math.round(v) + ' ₽';
+};
+const fmtPct = v => {
+  if (v == null) return '—';
+  const sign = v > 0 ? '+' : '';
+  const cls = v > 0 ? 'pct-pos' : v < 0 ? 'pct-neg' : '';
+  return `<span class="${cls}">${sign}${v.toFixed(0)}%</span>`;
+};
+const fmtPctPlain = v => v == null ? '—' : v.toFixed(0) + '%';
+const fmtScore = (s, g) => `<span class="score ${g}">${s.toFixed(1)}</span>`;
+const fmtGrade = g => `<span class="grade ${g}">${g}</span>`;
+const fmtMode = r => {
+  const m = r.sourcing_mode;
+  if (!m || m === 'UNDECIDED') return `<span class="mode-chip undecided" title="${(r.mode_reason || '').replace(/"/g, '&quot;')}">❓ 待定</span>`;
+  const cls = m === 'CROSSBORDER_FBP' ? 'cross' : 'local';
+  const emoji = r.mode_emoji || (m === 'CROSSBORDER_FBP' ? '🌐' : '🏠');
+  const label = r.mode_label || (m === 'CROSSBORDER_FBP' ? '跨境' : '本土');
+  return `<span class="mode-chip ${cls}" title="${(r.mode_reason || '').replace(/"/g, '&quot;')}">${emoji} ${label}</span>`;
+};
+const fmtBar = (v, max) => {
+  if (v == null || !max) return '—';
+  const pct = Math.min(100, v / max * 100);
+  return `<span class="bar"><i style="width:${pct}%"></i></span>${fmtInt(v)}`;
+};
+const safeImg = url => url ? `<img class="thumb" loading="lazy" src="${url}" onerror="this.style.visibility='hidden'">` : '';
+
+/* ---------- layer config ---------- */
+const LAYERS = [
+  {
+    id: 'category', name: '1 · 类目机会', dataKey: 'category', scored: true,
+    desc: '类目层 · 销售额/增长/竞争/利润/风险 加权评分',
+    cols: [
+      {h:'评分', sort:'score', cell:r=>fmtScore(r.score, r.grade)},
+      {h:'级', sort:'grade', cell:r=>fmtGrade(r.grade)},
+      {h:'类目', sort:'name', cell:r=>`<span class="cell-title">${r.name||''}</span>`},
+      {h:'销售方式', sort:'sale_method', cell:r=>r.sale_method||'—'},
+      {h:'销售额', sort:'revenue', cell:r=>fmtMoney(r.revenue), num:1},
+      {h:'销售额增长', sort:'revenue_growth', cell:r=>fmtPct(r.revenue_growth), num:1},
+      {h:'销量增长', sort:'sales_growth', cell:r=>fmtPct(r.sales_growth), num:1},
+      {h:'均价', sort:'avg_price', cell:r=>fmtMoney(r.avg_price), num:1},
+      {h:'竞品数', sort:'products', cell:r=>fmtInt(r.products), num:1},
+      {h:'品牌数', sort:'brands', cell:r=>fmtInt(r.brands), num:1},
+      {h:'退货率', sort:'return_rate', cell:r=>fmtPctPlain(r.return_rate), num:1},
+      {h:'转化集中', sort:'conv_share', cell:r=>fmtPctPlain(r.conv_share), num:1},
+      {h:'季节性', sort:'seasonality', cell:r=>r.seasonality||'—'},
+      {h:'平均重量', sort:'weight_g', cell:r=>r.weight_g?r.weight_g+' g':'—', num:1},
+      {h:'操作', cell:r=>`<button class="src-btn" data-name="${esc(r.name)}" data-score="${r.score||''}" data-price="${r.avg_price||''}" onclick="addToCandidatePool(this)">+ 加入候选池</button>`},
+    ],
+    defaultSort: 'score',
+  },
+  {
+    id: 'market', name: '2 · 市场关键词', dataKey: 'market',
+    desc: '验证需求 · 月搜热度/增长/竞争/市场空间',
+    cols: [
+      {h:'#', sort:'rank', cell:r=>fmtInt(r.rank), num:1},
+      {h:'关键词', sort:'keyword', cell:r=>`<span class="cell-title">${r.keyword||''}</span>`},
+      {h:'类目', sort:'category', cell:r=>`<span class="cell-title">${r.category||''}</span>`},
+      {h:'月搜热度', sort:'search_heat', cell:r=>fmtInt(r.search_heat), num:1},
+      {h:'月搜增长', sort:'search_growth', cell:r=>fmtPct(r.search_growth), num:1},
+      {h:'销售额', sort:'revenue', cell:r=>fmtMoney(r.revenue), num:1},
+      {h:'销量', sort:'sales', cell:r=>fmtInt(r.sales), num:1},
+      {h:'均价', sort:'avg_price', cell:r=>fmtMoney(r.avg_price), num:1},
+      {h:'商品数', sort:'product_count', cell:r=>fmtInt(r.product_count), num:1},
+      {h:'竞品数', sort:'rival_products', cell:r=>fmtInt(r.rival_products), num:1},
+      {h:'市场空间', sort:'market_space', cell:r=>fmtInt(r.market_space), num:1},
+      {h:'转化集中', sort:'conv_share', cell:r=>fmtPctPlain(r.conv_share), num:1},
+      {h:'退货率', sort:'return_rate', cell:r=>fmtPctPlain(r.return_rate), num:1},
+    ],
+    defaultSort: 'rank',
+  },
+  {
+    id: 'hashtag', name: '3 · 标签 / 场景', dataKey: 'hashtag',
+    desc: '消费者真实需求词 · 大码/基础款/训练 等',
+    cols: [
+      {h:'#', sort:'rank', cell:r=>fmtInt(r.rank), num:1},
+      {h:'标签', sort:'tag', cell:r=>`<span class="cell-title">${r.tag||''}</span>`},
+      {h:'类目', sort:'category', cell:r=>`<span class="cell-title">${r.category||''}</span>`},
+      {h:'相关产品', sort:'related_products', cell:r=>fmtInt(r.related_products), num:1},
+      {h:'销售额', sort:'revenue', cell:r=>fmtMoney(r.revenue), num:1},
+      {h:'销量', sort:'sales', cell:r=>fmtInt(r.sales), num:1},
+      {h:'均价', sort:'avg_price', cell:r=>fmtMoney(r.avg_price), num:1},
+      {h:'竞品数', sort:'rival_products', cell:r=>fmtInt(r.rival_products), num:1},
+      {h:'退货率', sort:'return_rate', cell:r=>fmtPctPlain(r.return_rate), num:1},
+      {h:'评分', sort:'rating', cell:r=>r.rating?r.rating.toFixed(1):'—', num:1},
+    ],
+    defaultSort: 'rank',
+  },
+  {
+    id: 'product', name: '4 · 候选商品', dataKey: 'product', scored: true,
+    desc: 'SKU 级 · 销量/增长/利润/竞争/转化/物流 加权评分',
+    cols: [
+      {h:'操作', sort:null, cell:r=>_renderSrcCell(r)},
+      {h:'评分', sort:'score', cell:r=>fmtScore(r.score, r.grade)},
+      {h:'级', sort:'grade', cell:r=>fmtGrade(r.grade)},
+      {h:'模式', sort:'sourcing_mode', cell:r=>fmtMode(r)},
+      {h:'图', sort:null, cell:r=>safeImg(r.image)},
+      {h:'标题', sort:'title', cell:r=>`<span class="cell-title"><a href="${r.url||'#'}" target="_blank">${r.title||''}</a></span>`},
+      {h:'类目', sort:'category', cell:r=>`<span class="cell-title">${r.category||''}</span>`},
+      {h:'品牌', sort:'brand', cell:r=>r.brand||'—'},
+      {h:'售价', sort:'price', cell:r=>fmtMoney(r.price), num:1},
+      {h:'月销', sort:'sales', cell:r=>fmtInt(r.sales), num:1},
+      {h:'销售额', sort:'revenue', cell:r=>fmtMoney(r.revenue), num:1},
+      {h:'销量增长', sort:'sales_growth', cell:r=>fmtPct(r.sales_growth), num:1},
+      {h:'毛利率', sort:'gross_margin', cell:r=>fmtPctPlain(r.gross_margin), num:1},
+      {h:'加购率', sort:'cart_rate', cell:r=>fmtPctPlain(r.cart_rate), num:1},
+      {h:'转化率', sort:'conv_rate', cell:r=>fmtPctPlain(r.conv_rate), num:1},
+      {h:'退货率', sort:'return_rate', cell:r=>fmtPctPlain(r.return_rate), num:1},
+      {h:'评论', sort:'reviews', cell:r=>fmtInt(r.reviews), num:1},
+      {h:'评分', sort:'rating', cell:r=>r.rating?r.rating.toFixed(1):'—', num:1},
+      {h:'重量', sort:'weight_g', cell:r=>r.weight_g?r.weight_g+' g':'—', num:1},
+      {h:'店铺', sort:'shop', cell:r=>`<span class="cell-title">${r.shop||'—'}</span>`},
+      {h:'卖家类型', sort:'seller_type', cell:r=>r.seller_type||'—'},
+    ],
+    defaultSort: 'score',
+  },
+  {
+    id: 'brand', name: '5 · 品牌竞争', dataKey: 'brand',
+    desc: '品牌垄断度判断 · 头部品牌销售额集中度',
+    cols: [
+      {h:'图', sort:null, cell:r=>safeImg(r.logo)},
+      {h:'品牌', sort:'brand', cell:r=>`<span class="cell-title">${r.brand||''}</span>`},
+      {h:'销售额', sort:'revenue', cell:r=>fmtMoney(r.revenue), num:1},
+      {h:'销售额增长', sort:'revenue_growth', cell:r=>fmtPct(r.revenue_growth), num:1},
+      {h:'销量', sort:'sales', cell:r=>fmtInt(r.sales), num:1},
+      {h:'均价', sort:'avg_price', cell:r=>fmtMoney(r.avg_price), num:1},
+      {h:'竞品数', sort:'products', cell:r=>fmtInt(r.products), num:1},
+      {h:'平均评论', sort:'avg_reviews', cell:r=>fmtInt(r.avg_reviews), num:1},
+      {h:'平均评分', sort:'avg_rating', cell:r=>r.avg_rating?r.avg_rating.toFixed(1):'—', num:1},
+      {h:'转化集中', sort:'conv_share', cell:r=>fmtPctPlain(r.conv_share), num:1},
+      {h:'退货率', sort:'return_rate', cell:r=>fmtPctPlain(r.return_rate), num:1},
+    ],
+    defaultSort: 'revenue',
+  },
+  {
+    id: 'shop', name: '6 · 店铺竞争', dataKey: 'shop',
+    desc: '店铺垄断度 · 头部店铺是否锁死类目',
+    cols: [
+      {h:'图', sort:null, cell:r=>safeImg(r.logo)},
+      {h:'店铺', sort:'shop', cell:r=>`<span class="cell-title">${r.url?`<a href="${r.url}" target="_blank">${r.shop||''}</a>`:r.shop||''}</span>`},
+      {h:'级别', sort:'level', cell:r=>r.level||'—'},
+      {h:'销售额', sort:'revenue', cell:r=>fmtMoney(r.revenue), num:1},
+      {h:'销售额增长', sort:'revenue_growth', cell:r=>fmtPct(r.revenue_growth), num:1},
+      {h:'销量', sort:'sales', cell:r=>fmtInt(r.sales), num:1},
+      {h:'产品数', sort:'product_count', cell:r=>fmtInt(r.product_count), num:1},
+      {h:'平均评分', sort:'avg_rating', cell:r=>r.avg_rating?r.avg_rating.toFixed(1):'—', num:1},
+      {h:'粉丝数', sort:'followers', cell:r=>fmtInt(r.followers), num:1},
+      {h:'开店年数', sort:'age_years', cell:r=>r.age_years?r.age_years.toFixed(1):'—', num:1},
+    ],
+    defaultSort: 'revenue',
+  },
+];
+
+/* ---------- state ---------- */
+let DATA = null;
+let currentLayer = LAYERS[0];
+let currentGrade = '';
+let currentMode = '';
+let currentSearch = '';
+let sortKey = null;
+let sortDir = -1;
+
+/* ---------- render ---------- */
+function renderFunnel() {
+  const nav = document.getElementById('funnel');
+  nav.innerHTML = LAYERS.map((L, i) => {
+    const n = (DATA[L.dataKey] || []).length;
+    return `<button class="funnel-step ${L === currentLayer ? 'active' : ''}" data-id="${L.id}">
+      <span class="idx">${i+1}</span>
+      <span><span class="nm">${L.name.split('· ')[1]}</span><span class="ct">${n} 条</span></span>
+      <span class="arrow">›</span>
+    </button>`;
+  }).join('');
+  nav.querySelectorAll('.funnel-step').forEach(btn => {
+    btn.onclick = () => {
+      currentLayer = LAYERS.find(x => x.id === btn.dataset.id);
+      sortKey = currentLayer.defaultSort;
+      sortDir = currentLayer.scored ? -1 : (currentLayer.defaultSort === 'rank' ? 1 : -1);
+      currentGrade = '';
+      currentSearch = '';
+      document.getElementById('search').value = '';
+      document.querySelectorAll('#gradeChips .chip').forEach(c => c.classList.toggle('active', c.dataset.g === ''));
+      render();
+    };
+  });
+}
+
+function renderKpis() {
+  const s = DATA._meta.summary;
+  const p = s.product_grades, c = s.category_grades;
+  // 模式分布
+  const modeCount = { CROSSBORDER_FBP: 0, DOMESTIC_FBS: 0, UNDECIDED: 0 };
+  for (const pr of (DATA.product || [])) {
+    const m = pr.sourcing_mode || 'UNDECIDED';
+    if (modeCount[m] != null) modeCount[m]++;
+  }
+  document.getElementById('kpiRow').innerHTML = `
+    <div class="kpi"><div class="lbl">A级类目</div><div class="v green">${c.A}</div></div>
+    <div class="kpi"><div class="lbl">A级商品</div><div class="v green">${p.A}</div></div>
+    <div class="kpi"><div class="lbl">🌐 跨境建议</div><div class="v blue">${modeCount.CROSSBORDER_FBP}</div></div>
+    <div class="kpi"><div class="lbl">🏠 本土建议</div><div class="v green">${modeCount.DOMESTIC_FBS}</div></div>
+    <div class="kpi"><div class="lbl">❓ 待定</div><div class="v amber">${modeCount.UNDECIDED}</div></div>
+  `;
+  const files = Object.entries(DATA._meta.files).map(([k,v]) => `${k}: ${v}`).join('<br>');
+  document.getElementById('metaBox').innerHTML = `数据快照<br><span style="opacity:.7">${files}</span>`;
+}
+
+function renderTopBoard() {
+  const s = DATA._meta.summary;
+  const topCats = (s.top_categories || []).slice(0, 10);
+  const topProds = (s.top_products || []).slice(0, 10);
+
+  function catRow(c, i) {
+    const ru = c.name && /[Ѐ-ӿ]/.test(c.name)
+      ? `<span class="ru">${c.name.replace(/^[^Ѐ-ӿ]+/, '')}</span>` : '';
+    const cn = (c.name || '').replace(/[Ѐ-ӿ].*$/, '') || c.name || '—';
+    const rk = i + 1;
+    return `<div class="top-row" onclick="jumpToLayer('category', '${(c.name||'').replace(/'/g, "\\'")}')">
+      <div class="rk ${rk <= 3 ? 'gold' : ''}">${rk}</div>
+      <div class="nm">${cn}${ru}</div>
+      <div class="meta">${fmtMoney(c.revenue)}</div>
+      <div class="sc">${(c.score || 0).toFixed(1)}</div>
+    </div>`;
+  }
+  function prodRow(p, i) {
+    const rk = i + 1;
+    const title = (p.title || '').slice(0, 40);
+    return `<div class="top-row" onclick="window.open('${p.url || '#'}', '_blank')">
+      <div class="rk ${rk <= 3 ? 'gold' : ''}">${rk}</div>
+      <div class="nm" title="${(p.title || '').replace(/"/g, '&quot;')}">${title}${(p.title||'').length>40?'…':''}</div>
+      <div class="meta">${fmtMoney(p.revenue)}</div>
+      <div class="sc">${(p.score || 0).toFixed(1)}</div>
+    </div>`;
+  }
+
+  document.getElementById('topBoard').innerHTML = `
+    <div class="top-card">
+      <h3><span class="ic">🏆</span> Top 类目机会 <span class="count">A 级 ${s.category_grades.A} 个</span></h3>
+      ${topCats.map(catRow).join('')}
+    </div>
+    <div class="top-card">
+      <h3><span class="ic">🎯</span> Top 商品候选 <span class="count">A 级 ${s.product_grades.A} 个</span></h3>
+      ${topProds.map(prodRow).join('')}
+    </div>
+  `;
+}
+
+async function renderDiffBanner() {
+  let diff = null;
+  try {
+    const r = await fetch('./data/snapshots/diff_latest.json', { cache: 'no-store' });
+    if (r.ok) diff = await r.json();
+  } catch (_) { /* optional */ }
+
+  const el = document.getElementById('diffBanner');
+  if (!diff || !diff.previous) {
+    el.style.display = 'none';
+    return;
+  }
+
+  const d = diff.a_grade_delta;
+  const sign = d > 0 ? '+' : '';
+  const deltaCls = d > 0 ? 'delta-pos' : d < 0 ? 'delta-neg' : '';
+  const warn = d < 0;
+  el.className = 'diff-banner' + (warn ? ' warn' : '');
+
+  el.innerHTML = `
+    <span class="dot"></span>
+    <span><b>${diff.today}</b> vs <b>${diff.previous}</b></span>
+    <span>A级类目 ${diff.a_grade_previous} → ${diff.a_grade_today}
+      <span class="${deltaCls}">(${sign}${d})</span></span>
+    <span>新进 A 级: <b>${diff.new_a.length}</b></span>
+    <span>跌出 A 级: <b>${diff.dropped_a.length}</b></span>
+    ${diff.top_gains.length ? `<span>📈 涨幅榜首：<b>${(diff.top_gains[0].name||'').replace(/[Ѐ-ӿ].*$/, '')}</b> ${diff.top_gains[0].before}→${diff.top_gains[0].after}</span>` : ''}
+  `;
+  el.style.display = 'flex';
+}
+
+function jumpToLayer(layerId, searchTerm) {
+  currentLayer = LAYERS.find(l => l.id === layerId);
+  if (!currentLayer) return;
+  sortKey = currentLayer.defaultSort;
+  sortDir = currentLayer.scored ? -1 : (currentLayer.defaultSort === 'rank' ? 1 : -1);
+  currentGrade = '';
+  if (searchTerm) {
+    currentSearch = searchTerm;
+    const inp = document.getElementById('search');
+    if (inp) inp.value = searchTerm;
+  }
+  renderFunnel();
+  render();
+  window.scrollTo({ top: document.querySelector('.toolbar').offsetTop, behavior: 'smooth' });
+}
+
+function getFiltered() {
+  let rows = DATA[currentLayer.dataKey] || [];
+  if (currentGrade && currentLayer.scored) {
+    rows = rows.filter(r => r.grade === currentGrade);
+  }
+  if (currentMode && currentLayer.id === 'product') {
+    rows = rows.filter(r => (r.sourcing_mode || 'UNDECIDED') === currentMode);
+  }
+  if (currentSearch) {
+    const q = currentSearch.toLowerCase();
+    rows = rows.filter(r => Object.values(r).some(v => v != null && String(v).toLowerCase().includes(q)));
+  }
+  if (sortKey) {
+    rows = [...rows].sort((a, b) => {
+      const av = a[sortKey], bv = b[sortKey];
+      if (av == null && bv == null) return 0;
+      if (av == null) return 1;
+      if (bv == null) return -1;
+      if (typeof av === 'number') return (av - bv) * sortDir;
+      return String(av).localeCompare(String(bv)) * sortDir;
+    });
+  }
+  return rows;
+}
+
+function render() {
+  document.getElementById('pageTitle').textContent = currentLayer.name;
+  document.getElementById('pageSub').textContent = currentLayer.desc;
+
+  // grade chips visible only for scored layers
+  document.getElementById('gradeChips').style.display = currentLayer.scored ? 'flex' : 'none';
+  // mode chips visible only for product layer
+  document.getElementById('modeChips').style.display = currentLayer.id === 'product' ? 'flex' : 'none';
+
+  // sort dropdown
+  const sortSel = document.getElementById('sortSel');
+  sortSel.innerHTML = currentLayer.cols.filter(c => c.sort).map(c =>
+    `<option value="${c.sort}" ${c.sort === sortKey ? 'selected' : ''}>排序：${c.h}</option>`
+  ).join('');
+  sortSel.onchange = () => { sortKey = sortSel.value; renderTable(); };
+
+  // funnel re-highlight
+  document.querySelectorAll('.funnel-step').forEach(b =>
+    b.classList.toggle('active', b.dataset.id === currentLayer.id));
+
+  renderTable();
+}
+
+function renderTable() {
+  const thead = document.getElementById('thead');
+  thead.innerHTML = currentLayer.cols.map(c => {
+    const cls = c.sort === sortKey ? (sortDir < 0 ? 'sort-desc' : 'sort-asc') : '';
+    const numCls = c.num ? ' class="num"' : '';
+    return `<th${numCls ? ' style="text-align:right"' : ''} class="${cls}" data-sort="${c.sort||''}">${c.h}</th>`;
+  }).join('');
+  thead.querySelectorAll('th').forEach(th => {
+    th.onclick = () => {
+      const k = th.dataset.sort;
+      if (!k) return;
+      if (sortKey === k) sortDir *= -1;
+      else { sortKey = k; sortDir = -1; }
+      renderTable();
+    };
+  });
+
+  const rows = getFiltered();
+  document.getElementById('rowInfo').textContent =
+    `共 ${rows.length} 条 / 全量 ${(DATA[currentLayer.dataKey]||[]).length} 条`;
+
+  const tb = document.getElementById('tbody');
+  if (!rows.length) {
+    tb.innerHTML = `<tr><td colspan="${currentLayer.cols.length}"><div class="empty"><h3>没有匹配数据</h3><div>试试清除筛选条件</div></div></td></tr>`;
+    return;
+  }
+  const max = 500;
+  const slice = rows.slice(0, max);
+  tb.innerHTML = slice.map(r => {
+    const rowCls = r.grade === 'A' ? 'row-A' : '';
+    return `<tr class="${rowCls}">${currentLayer.cols.map(c => {
+      const align = c.num ? ' style="text-align:right"' : '';
+      return `<td${align}>${c.cell(r)}</td>`;
+    }).join('')}</tr>`;
+  }).join('');
+  if (rows.length > max) {
+    tb.innerHTML += `<tr><td colspan="${currentLayer.cols.length}" style="text-align:center;color:var(--muted);padding:14px">仅显示前 ${max} 条，使用筛选/搜索收窄结果</td></tr>`;
+  }
+}
+
+/* ---------- events ---------- */
+document.getElementById('search').oninput = e => {
+  currentSearch = e.target.value;
+  renderTable();
+};
+document.querySelectorAll('#gradeChips .chip').forEach(c => {
+  c.onclick = () => {
+    document.querySelectorAll('#gradeChips .chip').forEach(x => x.classList.remove('active'));
+    c.classList.add('active');
+    currentGrade = c.dataset.g;
+    renderTable();
+  };
+});
+document.querySelectorAll('#modeChips .chip').forEach(c => {
+  c.onclick = () => {
+    document.querySelectorAll('#modeChips .chip').forEach(x => x.classList.remove('active'));
+    c.classList.add('active');
+    currentMode = c.dataset.m;
+    renderTable();
+  };
+});
+
+/* ---------- boot ---------- */
+function boot() {
+  if (typeof window.SEERFAR_DATA === 'undefined') {
+    document.body.innerHTML = `<div style="padding:60px;text-align:center;font-family:inherit">
+      <h2 style="color:#ef4444">未找到 selection_data.js</h2>
+      <p style="color:#64748b;margin-top:12px">请先运行：</p>
+      <pre style="background:#f1f5f9;padding:14px;border-radius:8px;display:inline-block;margin-top:10px">python build_selection_data.py</pre>
+      <p style="color:#64748b;margin-top:10px">然后把生成的 selection_data.json 重命名成 selection_data.js 并加一行 <code>window.SEERFAR_DATA = </code>。<br>或者直接用配套的构建命令一次完成。</p>
+    </div>`;
+    return;
+  }
+  DATA = window.SEERFAR_DATA;
+  currentLayer = LAYERS[0];
+  sortKey = currentLayer.defaultSort;
+  renderFunnel();
+  renderKpis();
+  renderTopBoard();
+  renderDiffBanner();  // async, doesn't block first paint
+  renderReconcileBanner();  // async, 拉后端反馈对账
+  render();
+}
+
+async function renderReconcileBanner() {
+  let rec = null;
+  try {
+    const r = await fetch(`${API_BASE}/api/analysis/feedback-reconcile`, { cache: 'no-store' });
+    if (r.ok) {
+      const j = await r.json();
+      rec = j.data || j;
+    }
+  } catch (_) { /* backend down -> hide */ }
+
+  const el = document.getElementById('reconcileBanner');
+  if (!rec || !rec.total_feedback) {
+    el.style.display = 'none';
+    return;
+  }
+
+  const pr = rec.predicted_vs_actual?.profit_rate;
+  const byOc = rec.by_outcome || {};
+  const success = byOc.success || 0;
+  const fail = byOc.fail || 0;
+  const total = rec.total_feedback;
+  const sr = total ? Math.round((success / total) * 100) : 0;
+
+  let biasTxt = '';
+  if (pr && pr.samples >= 5) {
+    const b = pr.bias;
+    const sign = b > 0 ? '+' : '';
+    const cls = Math.abs(b) > 0.05 ? 'delta-neg' : 'delta-pos';
+    biasTxt = `<span>利润 bias <span class="${cls}">${sign}${(b * 100).toFixed(1)}%</span> · MAE ${(pr.mae * 100).toFixed(1)}%</span>`;
+  }
+
+  const sugg = (rec.calibration_suggestions || [])[0] || '';
+
+  el.className = 'diff-banner' + (Math.abs(pr?.bias || 0) > 0.05 ? ' warn' : '');
+  el.innerHTML = `
+    <span class="dot"></span>
+    <span><b>📊 反馈对账</b></span>
+    <span>样本 <b>${total}</b></span>
+    <span>成功 <b>${success}</b> · 失败 <b>${fail}</b> · 成功率 <b>${sr}%</b></span>
+    ${biasTxt}
+    ${sugg ? `<span style="flex-basis:100%;color:var(--muted);font-size:11px;margin-top:4px;">💡 ${esc(sugg)}</span>` : ''}
+  `;
+  el.style.display = 'flex';
+}
+boot();
+</script>
+</body>
+</html>

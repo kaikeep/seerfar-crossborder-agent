@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Seerfar · 下半场运营看板（履约 / 补货 / 记忆）</title>
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#f6f8f5; --white:#fff; --border:#e8ede8;
+  --text:#0f172a; --muted:#64748b; --light:#94a3b8;
+  --accent:#10b981; --accent-light:#d1fae5; --accent-dark:#059669; --accent-soft:#ecfdf5;
+  --rose:#ef4444; --rose-light:#fee2e2; --rose-soft:#fef2f2;
+  --amber:#f59e0b; --amber-light:#fef3c7; --amber-soft:#fffbeb;
+  --blue:#3b82f6; --blue-light:#dbeafe;
+  --purple:#8b5cf6; --purple-light:#ede9fe;
+  --radius:18px; --radius-sm:12px; --radius-xs:8px;
+  --shadow:0 1px 3px rgba(15,23,42,.06); --shadow-md:0 4px 12px rgba(15,23,42,.08);
+}
+body{font-family:'PingFang SC','Microsoft YaHei',-apple-system,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);font-size:13px;line-height:1.5}
+#app{max-width:1240px;margin:0 auto;padding:22px}
+
+/* Header */
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;flex-wrap:wrap;gap:12px}
+.title{font-size:20px;font-weight:700}
+.subtitle{font-size:12px;color:var(--muted);margin-top:2px}
+.toolbar{display:flex;align-items:center;gap:8px}
+.status-dot{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--light)}
+.dot.on{background:var(--accent)} .dot.off{background:var(--rose)}
+button{font-family:inherit;font-size:12px;border:1px solid var(--border);background:var(--white);color:var(--text);padding:7px 14px;border-radius:var(--radius-xs);cursor:pointer;transition:.15s}
+button:hover{border-color:var(--accent);color:var(--accent-dark)}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+button.primary:hover{background:var(--accent-dark);color:#fff}
+button.ghost-danger:hover{border-color:var(--rose);color:var(--rose)}
+
+/* Tabs */
+.tabs{display:flex;gap:4px;margin-bottom:16px;border-bottom:1px solid var(--border)}
+.tab{padding:9px 16px;font-size:13px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;font-weight:500}
+.tab:hover{color:var(--text)}
+.tab.active{color:var(--accent-dark);border-bottom-color:var(--accent);font-weight:600}
+
+/* KPI cards */
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:18px}
+.kpi{background:var(--white);border:1px solid var(--border);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow)}
+.kpi .label{font-size:12px;color:var(--muted);margin-bottom:8px}
+.kpi .value{font-size:26px;font-weight:700}
+.kpi .sub{font-size:11px;color:var(--light);margin-top:4px}
+.kpi.accent .value{color:var(--accent-dark)}
+.kpi.rose .value{color:var(--rose)}
+.kpi.amber .value{color:var(--amber)}
+.kpi.blue .value{color:var(--blue)}
+
+/* Cards & tables */
+.card{background:var(--white);border:1px solid var(--border);border-radius:var(--radius);padding:18px 20px;box-shadow:var(--shadow);margin-bottom:16px}
+.card h3{font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.card h3 .count{font-size:11px;color:var(--muted);font-weight:500}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;color:var(--muted);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid var(--bg)}
+tr:last-child td{border-bottom:none}
+tr.lowstock{background:var(--amber-soft)}
+.mono{font-family:'SF Mono',Consolas,monospace;font-size:11.5px;color:var(--muted)}
+
+/* Badges */
+.badge{display:inline-block;font-size:11px;font-weight:600;padding:2px 9px;border-radius:20px}
+.b-green{background:var(--accent-light);color:var(--accent-dark)}
+.b-rose{background:var(--rose-light);color:var(--rose)}
+.b-amber{background:var(--amber-light);color:#b45309}
+.b-blue{background:var(--blue-light);color:#1d4ed8}
+.b-purple{background:var(--purple-light);color:#6d28d9}
+.b-gray{background:#eef2f1;color:var(--muted)}
+
+.empty{text-align:center;color:var(--light);padding:34px;font-size:13px}
+.empty code{background:var(--bg);padding:2px 7px;border-radius:5px;font-size:12px;color:var(--muted)}
+.hidden{display:none}
+.filter-row{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.filter-row input,.filter-row select{font-family:inherit;font-size:12px;padding:6px 10px;border:1px solid var(--border);border-radius:var(--radius-xs);background:var(--white)}
+.mem-item{padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:8px;background:var(--white)}
+.mem-item .scope{font-size:11px;color:var(--accent-dark);font-weight:600}
+.mem-item .content{margin-top:3px}
+.mem-item .meta{font-size:11px;color:var(--light);margin-top:4px}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--text);color:#fff;padding:10px 20px;border-radius:var(--radius-xs);font-size:12.5px;box-shadow:var(--shadow-md);opacity:0;transition:.25s;pointer-events:none}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div>
+      <div class="title">🏭 下半场运营看板</div>
+      <div class="subtitle">履约跟单 · 补货/淘汰决策 · Agent 记忆 —— 数据来自 backend Step 9 / 11 / 记忆层</div>
+    </div>
+    <div class="toolbar">
+      <span class="status-dot"><span class="dot" id="statusDot"></span><span id="statusText">检测中…</span></span>
+      <button onclick="seedDemo()" id="seedBtn">填充演示数据</button>
+      <button class="ghost-danger" onclick="clearDemo()">清除演示</button>
+      <button class="primary" onclick="loadAll()">刷新</button>
+    </div>
+  </header>
+
+  <div class="tabs" id="tabs">
+    <div class="tab active" data-tab="overview">总览</div>
+    <div class="tab" data-tab="restock">补货 / 淘汰</div>
+    <div class="tab" data-tab="orders">订单 / 物流</div>
+    <div class="tab" data-tab="inventory">库存</div>
+    <div class="tab" data-tab="memory">Agent 记忆</div>
+  </div>
+
+  <!-- 总览 -->
+  <section id="tab-overview">
+    <div class="kpi-grid" id="kpiGrid"></div>
+    <div class="card">
+      <h3>订单状态分布</h3>
+      <div id="statusBars"></div>
+    </div>
+  </section>
+
+  <!-- 补货/淘汰 -->
+  <section id="tab-restock" class="hidden">
+    <div class="card">
+      <h3>补货 / 淘汰建议 <span class="count" id="restockCount"></span></h3>
+      <div class="subtitle" style="margin-bottom:10px">规则：动销速度 + 评分 + 反馈 → RESTOCK / HOLD / DISCONTINUE。<button onclick="recordRestock()" style="margin-left:8px">把决策写入记忆</button></div>
+      <div id="restockTable"></div>
+    </div>
+  </section>
+
+  <!-- 订单 -->
+  <section id="tab-orders" class="hidden">
+    <div class="card">
+      <h3>销售订单 <span class="count" id="orderCount"></span></h3>
+      <div id="ordersTable"></div>
+    </div>
+  </section>
+
+  <!-- 库存 -->
+  <section id="tab-inventory" class="hidden">
+    <div class="card">
+      <h3>本土仓库存 <span class="count" id="invCount"></span></h3>
+      <div class="subtitle" style="margin-bottom:10px">⚠️ 黄色行 = 可用量 ≤ 补货水位</div>
+      <div id="inventoryTable"></div>
+    </div>
+  </section>
+
+  <!-- 记忆 -->
+  <section id="tab-memory" class="hidden">
+    <div class="card">
+      <h3>🎯 长期偏好 <span class="count" id="prefCount"></span></h3>
+      <div class="subtitle" style="margin-bottom:10px">选品 Agent 选品时会 recall 这些偏好（如"不做品牌货 / 优先轻小件 / 不喜欢 AI 科技感图"），决定"该不该做"。</div>
+      <div class="filter-row">
+        <input id="prefInput" placeholder="输入一条长期偏好，回车或点添加" style="flex:1;min-width:240px">
+        <button class="primary" onclick="addPreference()">添加偏好</button>
+      </div>
+      <div id="prefList"></div>
+    </div>
+    <div class="card">
+      <h3>Agent 长期记忆 <span class="count" id="memCount"></span></h3>
+      <div class="filter-row">
+        <input id="memScope" placeholder="scope 过滤，如 candidate:xxx / category:77 / global" style="flex:1;min-width:200px">
+        <select id="memType">
+          <option value="">全部类型</option>
+          <option value="fact">fact</option>
+          <option value="decision">decision</option>
+          <option value="outcome">outcome</option>
+          <option value="preference">preference</option>
+        </select>
+        <button onclick="loadMemory()">查询</button>
+        <button onclick="reflectFeedback()">从反馈生成记忆</button>
+      </div>
+      <div id="memoryList"></div>
+    </div>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const API_BASE = 'http://localhost:8000/api';
+
+// ── 工具 ──
+async function api(path, opts){
+  const r = await fetch(`${API_BASE}${path}`, Object.assign({cache:'no-store'}, opts||{}));
+  const j = await r.json();
+  if(j && typeof j.success === 'boolean'){
+    if(!j.success) throw new Error(j.message || j.error || '请求失败');
+    return j.data;
+  }
+  return j;
+}
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 2200);
+}
+function esc(s){ return String(s==null?'':s).replace(/[&<>]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+const ORDER_BADGE = {NEW:'b-blue',PROCURING:'b-amber',SHIPPED:'b-purple',DELIVERED:'b-green',RETURNED:'b-rose',CANCELLED:'b-gray'};
+const ACTION_BADGE = {RESTOCK:'b-green',HOLD:'b-gray',DISCONTINUE:'b-rose'};
+
+// ── Tabs ──
+document.getElementById('tabs').addEventListener('click', e=>{
+  const tab = e.target.closest('.tab'); if(!tab) return;
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  tab.classList.add('active');
+  document.querySelectorAll('section').forEach(s=>s.classList.add('hidden'));
+  document.getElementById('tab-'+tab.dataset.tab).classList.remove('hidden');
+});
+
+// ── 健康检查 ──
+async function checkHealth(){
+  const dot = document.getElementById('statusDot'), txt = document.getElementById('statusText');
+  try{ await fetch(`${API_BASE.replace('/api','')}/health`); dot.className='dot on'; txt.textContent='backend 已连接'; return true; }
+  catch(e){ dot.className='dot off'; txt.textContent='backend 未启动（cd backend && uvicorn main:app）'; return false; }
+}
+
+// ── 总览 ──
+async function loadOverview(){
+  let s, restock;
+  try{ s = await api('/fulfillment/summary'); }catch(e){ s = null; }
+  try{ restock = await api('/restock/advice'); }catch(e){ restock = {summary:{}}; }
+  if(!s){ document.getElementById('kpiGrid').innerHTML = `<div class="empty">backend 未连接或无数据</div>`; return; }
+  const rs = restock.summary || {};
+  const cards = [
+    {label:'订单总数', value:s.orders_total||0, cls:''},
+    {label:'营收 (₽)', value:(s.revenue_rub||0).toLocaleString(), cls:'accent'},
+    {label:'在途包裹', value:s.shipments_in_transit||0, cls:'blue'},
+    {label:'物流异常', value:s.shipments_exception||0, cls:'rose'},
+    {label:'低库存项', value:s.low_stock_items||0, cls:'amber', sub:'可用量≤水位'},
+    {label:'待补货', value:rs.RESTOCK||0, cls:'accent'},
+    {label:'建议淘汰', value:rs.DISCONTINUE||0, cls:'rose'},
+  ];
+  document.getElementById('kpiGrid').innerHTML = cards.map(c=>`
+    <div class="kpi ${c.cls}"><div class="label">${c.label}</div>
+    <div class="value">${c.value}</div>${c.sub?`<div class="sub">${c.sub}</div>`:''}</div>`).join('');
+  // 状态分布条
+  const by = s.orders_by_status || {};
+  const total = Object.values(by).reduce((a,b)=>a+b,0) || 1;
+  document.getElementById('statusBars').innerHTML = Object.keys(by).length ?
+    Object.entries(by).map(([k,v])=>`
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:7px">
+        <span class="badge ${ORDER_BADGE[k]||'b-gray'}" style="width:96px;text-align:center">${k}</span>
+        <div style="flex:1;background:var(--bg);border-radius:6px;height:18px;overflow:hidden">
+          <div style="width:${(v/total*100).toFixed(1)}%;height:100%;background:var(--accent)"></div></div>
+        <span style="width:30px;text-align:right">${v}</span></div>`).join('')
+    : `<div class="empty">还没有订单</div>`;
+}
+
+// ── 补货/淘汰 ──
+async function loadRestock(){
+  let data;
+  try{ data = await api('/restock/advice'); }catch(e){ data = {recommendations:[]}; }
+  const recs = data.recommendations || [];
+  document.getElementById('restockCount').textContent = `共 ${recs.length} 项`;
+  document.getElementById('restockTable').innerHTML = recs.length ? `
+    <table><thead><tr><th>候选</th><th>仓/SKU</th><th>动作</th><th>建议补货量</th><th>可用</th><th>日销</th><th>覆盖天数</th><th>理由</th></tr></thead>
+    <tbody>${recs.map(r=>{
+      const sig = r.signals||{};
+      return `<tr><td class="mono">${esc(r.candidate_id)}</td>
+        <td class="mono">${esc(r.warehouse)}/${esc(r.sku||'-')}</td>
+        <td><span class="badge ${ACTION_BADGE[r.action]||'b-gray'}">${r.action}</span></td>
+        <td><b>${r.suggest_qty||0}</b></td>
+        <td>${sig.available!=null?sig.available:'-'}</td>
+        <td>${sig.velocity_per_day!=null?sig.velocity_per_day:'-'}</td>
+        <td>${sig.days_of_cover!=null?sig.days_of_cover:'∞'}</td>
+        <td style="color:var(--muted)">${esc(r.reason)}</td></tr>`;
+    }).join('')}</tbody></table>`
+    : `<div class="empty">还没有本土库存项可决策。先到「库存」页录入，或点右上「填充演示数据」。</div>`;
+}
+async function recordRestock(){
+  try{ const r = await api('/restock/advice/record',{method:'POST'}); toast(`已写入 ${r.recorded.written} 条决策记忆`); }
+  catch(e){ toast('失败：'+e.message); }
+}
+
+// ── 订单 ──
+async function loadOrders(){
+  let orders;
+  try{ orders = await api('/orders?limit=200'); }catch(e){ orders = []; }
+  document.getElementById('orderCount').textContent = `共 ${orders.length} 单`;
+  document.getElementById('ordersTable').innerHTML = orders.length ? `
+    <table><thead><tr><th>订单号</th><th>候选</th><th>SKU</th><th>数量</th><th>金额(₽)</th><th>模式</th><th>状态</th><th>包裹</th><th>下单时间</th></tr></thead>
+    <tbody>${orders.map(o=>`<tr>
+      <td class="mono">${esc(o.order_id)}</td>
+      <td class="mono">${esc(o.candidate_id||'-')}</td>
+      <td>${esc(o.sku||'-')}</td>
+      <td>${o.qty||0}</td>
+      <td>${o.revenue_rub!=null?Number(o.revenue_rub).toLocaleString():'-'}</td>
+      <td><span class="badge b-gray">${o.fulfillment_mode||'-'}</span></td>
+      <td><span class="badge ${ORDER_BADGE[o.status]||'b-gray'}">${o.status}</span></td>
+      <td>${o.shipment_count||0}</td>
+      <td class="mono">${esc(o.ordered_at||'')}</td></tr>`).join('')}</tbody></table>`
+    : `<div class="empty">还没有订单。<code>POST /api/orders</code> 录入，或点「填充演示数据」。</div>`;
+}
+
+// ── 库存 ──
+async function loadInventory(){
+  let inv;
+  try{ inv = await api('/inventory'); }catch(e){ inv = []; }
+  document.getElementById('invCount').textContent = `共 ${inv.length} 项`;
+  document.getElementById('inventoryTable').innerHTML = inv.length ? `
+    <table><thead><tr><th>候选</th><th>仓库</th><th>SKU</th><th>在库</th><th>占用</th><th>可用</th><th>水位</th><th>补货量</th><th>单位成本(¥)</th></tr></thead>
+    <tbody>${inv.map(i=>{
+      const avail = (i.on_hand||0)-(i.reserved||0);
+      const low = (i.reorder_point||0)>0 && avail <= i.reorder_point;
+      return `<tr class="${low?'lowstock':''}">
+        <td class="mono">${esc(i.candidate_id)}</td><td>${esc(i.warehouse)}</td><td>${esc(i.sku||'-')}</td>
+        <td>${i.on_hand||0}</td><td>${i.reserved||0}</td><td><b>${avail}</b></td>
+        <td>${i.reorder_point||0}</td><td>${i.reorder_qty||0}</td>
+        <td>${i.unit_cost_cny!=null?i.unit_cost_cny:'-'}</td></tr>`;
+    }).join('')}</tbody></table>`
+    : `<div class="empty">还没有库存项。<code>POST /api/inventory</code> 录入，或点「填充演示数据」。</div>`;
+}
+
+// ── 长期偏好 ──
+async function loadPreferences(){
+  let prefs;
+  try{ prefs = await api('/preferences'); }catch(e){ prefs = []; }
+  document.getElementById('prefCount').textContent = `共 ${prefs.length} 条`;
+  document.getElementById('prefList').innerHTML = prefs.length ? prefs.map(p=>`
+    <div class="mem-item" style="display:flex;justify-content:space-between;align-items:center">
+      <div><span class="badge b-amber">preference</span>
+        <span class="content" style="margin-left:8px">${esc(p.content)}</span>
+        <span class="meta" style="margin-left:8px">重要度 ${p.importance} · 用过 ${p.use_count||0} 次</span></div>
+      <button class="ghost-danger" onclick="delPreference('${p.memory_id}')">删除</button>
+    </div>`).join('')
+    : `<div class="empty">还没有偏好。加一条试试，如「优先轻小件，跨境不超 1kg」。</div>`;
+}
+async function addPreference(){
+  const inp = document.getElementById('prefInput');
+  const content = inp.value.trim();
+  if(!content){ toast('请输入偏好内容'); return; }
+  try{ await post('/preferences', {content}); inp.value=''; toast('偏好已添加，选品 Agent 下次会读到'); loadPreferences(); }
+  catch(e){ toast('失败：'+e.message); }
+}
+async function delPreference(id){
+  try{ await fetch(`${API_BASE}/preferences/${id}`,{method:'DELETE'}); loadPreferences(); }
+  catch(e){ toast('失败：'+e.message); }
+}
+document.addEventListener('keydown', e=>{
+  if(e.key==='Enter' && document.activeElement && document.activeElement.id==='prefInput') addPreference();
+});
+
+// ── 记忆 ──
+async function loadMemory(){
+  const scope = document.getElementById('memScope').value.trim();
+  const type = document.getElementById('memType').value;
+  let qs = '?limit=200';
+  if(scope) qs += '&scope='+encodeURIComponent(scope);
+  if(type) qs += '&mem_type='+encodeURIComponent(type);
+  let mems;
+  try{ mems = await api('/memory'+qs); }catch(e){ mems = []; }
+  document.getElementById('memCount').textContent = `共 ${mems.length} 条`;
+  document.getElementById('memoryList').innerHTML = mems.length ? mems.map(m=>`
+    <div class="mem-item">
+      <span class="scope">${esc(m.scope)}</span>
+      <span class="badge b-${({fact:'blue',decision:'purple',outcome:'green',preference:'amber'})[m.mem_type]||'gray'}" style="margin-left:6px">${m.mem_type}</span>
+      <div class="content">${esc(m.content)}</div>
+      <div class="meta">重要度 ${m.importance} · 用过 ${m.use_count||0} 次 · ${esc(m.source_run||'')} · ${esc(m.created_at||'')}</div>
+    </div>`).join('')
+    : `<div class="empty">还没有记忆。点「从反馈生成记忆」或让 agent 跑起来。</div>`;
+}
+async function reflectFeedback(){
+  try{ const r = await api('/memory/reflect-feedback',{method:'POST'}); toast(`扫描 ${r.scanned} 条反馈，新增 ${r.written} 条记忆`); loadMemory(); }
+  catch(e){ toast('失败：'+e.message); }
+}
+
+// ── 演示数据（全程走真实 API：建候选→库存→订单→反馈，便于直观验证看板）──
+const DEMO = [
+  {name:'演示·热销蓝牙耳机', inv:{on_hand:8,reorder_point:15,reorder_qty:120,sku:'D-HOT',unit_cost_cny:22}, sales:[90], expect:'RESTOCK'},
+  {name:'演示·稳健水杯',     inv:{on_hand:300,reorder_point:20,reorder_qty:100,sku:'D-OK',unit_cost_cny:9}, sales:[30], expect:'HOLD'},
+  {name:'演示·滞销手机壳',   inv:{on_hand:200,reorder_point:10,reorder_qty:0,sku:'D-DEAD',unit_cost_cny:5}, sales:[], fail:true, expect:'DISCONTINUE'},
+];
+async function post(path, body){
+  const r = await fetch(`${API_BASE}${path}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j = await r.json();
+  if(!j.success) throw new Error(j.message||j.error||path+' 失败');
+  return j.data;
+}
+async function seedDemo(){
+  const btn = document.getElementById('seedBtn'); btn.disabled=true; btn.textContent='填充中…';
+  try{
+    for(const d of DEMO){
+      // 1) 建候选，拿后端生成的 candidate_id
+      const c = await post('/candidates', {name_cn:d.name, platform:'OZON', note:'看板演示数据'});
+      const cid = c.candidate_id;
+      // 2) 本土库存
+      await post('/inventory', Object.assign({candidate_id:cid, warehouse:'RU_MOSCOW'}, d.inv));
+      // 3) 已签收订单（驱动动销速度）
+      for(const qty of d.sales){
+        await post('/orders', {candidate_id:cid, sku:d.inv.sku, qty, sell_price_rub:1290,
+          fulfillment_mode:'DOMESTIC_FBS', status:'DELIVERED', warehouse:'RU_MOSCOW'});
+      }
+      // 4) 滞销品打 fail 反馈 → 触发 DISCONTINUE
+      if(d.fail){ await post(`/candidates/${cid}/feedback`, {outcome:'fail', notes:'演示：试销失败'}); }
+    }
+    toast('演示数据已填充（3 个候选：补货/持有/淘汰各一）');
+    loadAll();
+  }catch(e){ toast('失败：'+e.message+'（确认 backend 已启动且 AUTH_ENABLED 未开）'); }
+  finally{ btn.disabled=false; btn.textContent='填充演示数据'; }
+}
+async function clearDemo(){
+  toast('演示候选名为「演示·」前缀；清除：在 backend 删 product_candidate / inventory_item / sales_order 中 note 含"演示"的行');
+}
+
+// ── 主加载 ──
+async function loadAll(){
+  const ok = await checkHealth();
+  if(!ok){ toast('backend 未启动'); }
+  await Promise.all([loadOverview(), loadRestock(), loadOrders(), loadInventory(), loadMemory(), loadPreferences()]);
+}
+loadAll();
+</script>
+</body>
+</html>

@@ -1,0 +1,2807 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>外贸电商运营 Agent · 执行回放</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  /* ─────────── 基础 ─────────── */
+  :root {
+    --bg: #f6f7fb;
+    --card: #ffffff;
+    --border: #e5e7eb;
+    --border-soft: #f0f1f5;
+    --text: #1f2937;
+    --text-soft: #6b7280;
+    --text-dim: #9ca3af;
+    --primary: #2563eb;
+    --primary-soft: #dbeafe;
+    --success: #10b981;
+    --success-soft: #d1fae5;
+    --warn: #f59e0b;
+    --warn-soft: #fef3c7;
+    --error: #ef4444;
+    --error-soft: #fee2e2;
+    --gray: #6b7280;
+    --code-bg: #1e293b;
+    --code-text: #e2e8f0;
+    --code-key: #93c5fd;
+    --code-str: #fde68a;
+    --code-num: #86efac;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 14px; line-height: 1.55; }
+  button { cursor: pointer; font-family: inherit; }
+  code, pre { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+
+  /* ─────────── 布局 ─────────── */
+  .app { display: grid; grid-template-columns: 320px 1fr; grid-template-rows: 56px 1fr;
+    height: 100vh; }
+  header { grid-column: 1 / 3; background: white; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; padding: 0 20px; gap: 16px; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header .subtitle { color: var(--text-soft); font-size: 13px; }
+  header .right { margin-left: auto; display: flex; gap: 12px; align-items: center; }
+  header .health { padding: 2px 10px; border-radius: 12px; font-size: 12px; }
+  header .health.up { background: var(--success-soft); color: #047857; }
+  header .health.down { background: var(--error-soft); color: #b91c1c; }
+  header .health.unknown { background: #f3f4f6; color: var(--text-soft); }
+
+  aside { background: white; border-right: 1px solid var(--border); overflow-y: auto;
+    display: flex; flex-direction: column; }
+  aside .sec-title { padding: 12px 16px 8px; color: var(--text-soft); font-size: 12px;
+    text-transform: uppercase; letter-spacing: .5px; display: flex; align-items: center; gap: 8px; }
+  aside .sec-title .count { background: var(--border-soft); padding: 1px 8px; border-radius: 10px;
+    font-size: 11px; color: var(--text); }
+
+  .cand-list { padding: 0 8px; }
+  .cand-item { padding: 10px 12px; border-radius: 8px; cursor: pointer; margin-bottom: 4px;
+    border: 1px solid transparent; transition: all .15s; }
+  .cand-item:hover { background: var(--bg); }
+  .cand-item.active { background: var(--primary-soft); border-color: var(--primary); }
+  .cand-item .name { font-weight: 500; margin-bottom: 2px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cand-item .meta { font-size: 12px; color: var(--text-soft);
+    display: flex; align-items: center; gap: 6px; }
+  .cand-item .id { font-family: monospace; font-size: 11px; color: var(--text-dim); }
+
+  main { padding: 24px 28px 60px; overflow-y: auto; }
+  main .empty-hint { color: var(--text-soft); padding: 60px 20px; text-align: center; }
+  main .empty-hint h3 { color: var(--text); margin-bottom: 8px; }
+  main .empty-hint code { background: var(--code-bg); color: var(--code-text);
+    padding: 2px 8px; border-radius: 4px; }
+
+  /* ─────────── 候选详情头 ─────────── */
+  .cand-head { background: white; border: 1px solid var(--border); border-radius: 10px;
+    padding: 20px 24px; margin-bottom: 20px; }
+  .cand-head .title-row { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .cand-head h2 { font-size: 18px; margin: 0; }
+  .cand-head .ru { color: var(--text-soft); font-size: 14px; }
+  .cand-head .id { font-family: monospace; font-size: 12px; color: var(--text-dim); }
+  .cand-head .actions { margin-top: 16px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn { padding: 6px 14px; border-radius: 6px; border: 1px solid var(--border); background: white;
+    color: var(--text); font-size: 13px; transition: all .15s; }
+  .btn:hover { border-color: var(--primary); color: var(--primary); }
+  .btn.primary { background: var(--primary); color: white; border-color: var(--primary); }
+  .btn.primary:hover { background: #1d4ed8; color: white; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  /* ─────────── 状态机进度 ─────────── */
+  .stage-track { display: flex; gap: 4px; margin-top: 16px; align-items: center; }
+  .stage-track .step { flex: 1; padding: 8px 4px; text-align: center; font-size: 11px;
+    background: var(--border-soft); border-radius: 4px; color: var(--text-soft); }
+  .stage-track .step.done { background: var(--success-soft); color: #047857; }
+  .stage-track .step.current { background: var(--primary); color: white; font-weight: 600; }
+  .stage-track .step.fail { background: var(--error-soft); color: #b91c1c; }
+
+  /* ─────────── 卡片 / Tab ─────────── */
+  .tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
+  .tab { padding: 8px 16px; border: none; background: none; color: var(--text-soft);
+    font-size: 14px; border-bottom: 2px solid transparent; transition: all .15s; }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 500; }
+  .tab .badge { display: inline-block; padding: 0 7px; border-radius: 10px;
+    background: var(--border); color: var(--text); font-size: 11px; margin-left: 6px; }
+
+  .card { background: white; border: 1px solid var(--border); border-radius: 10px;
+    padding: 18px 20px; margin-bottom: 16px; }
+  .card h3 { margin: 0 0 12px; font-size: 14px; color: var(--text-soft);
+    font-weight: 600; text-transform: uppercase; letter-spacing: .5px; }
+  .row { display: grid; grid-template-columns: 120px 1fr; gap: 8px 16px; margin-bottom: 6px; }
+  .row .label { color: var(--text-soft); }
+
+  /* ─────────── ReAct 步骤时间线 ─────────── */
+  .step-card { background: white; border: 1px solid var(--border); border-radius: 8px;
+    margin-bottom: 8px; overflow: hidden; transition: all .15s; }
+  .step-card.expanded { box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+  .step-head { display: flex; align-items: center; gap: 12px; padding: 12px 16px;
+    cursor: pointer; user-select: none; }
+  .step-head:hover { background: var(--bg); }
+  .step-no { width: 28px; height: 28px; border-radius: 50%; background: var(--primary-soft);
+    color: var(--primary); display: flex; align-items: center; justify-content: center;
+    font-weight: 600; font-size: 12px; flex-shrink: 0; }
+  .step-no.failed { background: var(--error-soft); color: var(--error); }
+  .step-no.parse_error { background: var(--warn-soft); color: var(--warn); }
+  .step-no.final { background: var(--success-soft); color: var(--success); }
+  .step-action { font-family: monospace; font-weight: 500; flex: 1;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .step-action .icon { margin-right: 6px; }
+  .step-meta { color: var(--text-soft); font-size: 12px; }
+  .step-status { padding: 1px 8px; border-radius: 10px; font-size: 11px; }
+  .step-status.success { background: var(--success-soft); color: #047857; }
+  .step-status.failed { background: var(--error-soft); color: #b91c1c; }
+  .step-status.parsing_error { background: var(--warn-soft); color: #92400e; }
+  .step-arrow { color: var(--text-dim); transition: transform .15s; }
+  .step-card.expanded .step-arrow { transform: rotate(90deg); }
+
+  .step-body { padding: 0 16px 16px 56px; display: none; }
+  .step-card.expanded .step-body { display: block; }
+  .step-section { margin-bottom: 12px; }
+  .step-section .sec-label { color: var(--text-soft); font-size: 11px; text-transform: uppercase;
+    margin-bottom: 4px; letter-spacing: .5px; }
+  .step-thought { padding: 10px 12px; background: var(--bg); border-left: 3px solid var(--primary);
+    border-radius: 4px; color: var(--text); white-space: pre-wrap; }
+  .step-code { background: var(--code-bg); color: var(--code-text); padding: 10px 14px;
+    border-radius: 6px; font-size: 12px; max-height: 300px; overflow: auto; white-space: pre-wrap;
+    word-break: break-all; }
+  .step-code .k { color: var(--code-key); }
+  .step-code .s { color: var(--code-str); }
+  .step-code .n { color: var(--code-num); }
+
+  /* ─────────── 供应商表 ─────────── */
+  table.suppliers { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.suppliers th { text-align: left; padding: 10px 12px; color: var(--text-soft);
+    font-weight: 500; border-bottom: 1px solid var(--border); background: var(--bg);
+    font-size: 12px; text-transform: uppercase; letter-spacing: .3px; }
+  table.suppliers td { padding: 12px; border-bottom: 1px solid var(--border-soft); vertical-align: top; }
+  table.suppliers tr:hover td { background: #fafbfc; }
+  .rank-badge { display: inline-block; width: 24px; height: 24px; border-radius: 50%;
+    text-align: center; line-height: 24px; font-weight: 600; font-size: 12px; }
+  .rank-badge.r1 { background: #fef3c7; color: #92400e; }
+  .rank-badge.r2 { background: #e0e7ff; color: #3730a3; }
+  .rank-badge.r3 { background: #f3f4f6; color: var(--text-soft); }
+  .score-bar { height: 4px; background: var(--border-soft); border-radius: 2px; overflow: hidden;
+    margin-top: 4px; }
+  .score-bar div { height: 100%; background: var(--primary); }
+
+  /* ─────────── 利润面板 ─────────── */
+  .profit-hero { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .profit-tile { padding: 16px; background: var(--bg); border-radius: 8px; }
+  .profit-tile .v { font-size: 22px; font-weight: 600; }
+  .profit-tile .l { color: var(--text-soft); font-size: 12px; margin-top: 4px; }
+  .profit-tile.green .v { color: var(--success); }
+  .profit-tile.red .v { color: var(--error); }
+  .profit-tile.amber .v { color: var(--warn); }
+
+  /* ─────────── Listing 渲染 ─────────── */
+  .listing-title { font-size: 17px; line-height: 1.5; padding: 16px 18px;
+    background: var(--bg); border-radius: 8px; margin-bottom: 16px; }
+  .listing-bullets { margin: 0; padding-left: 22px; }
+  .listing-bullets li { margin-bottom: 8px; }
+  .kw-cloud { display: flex; flex-wrap: wrap; gap: 6px; }
+  .kw-cloud .kw { padding: 4px 10px; background: var(--primary-soft); color: var(--primary);
+    border-radius: 12px; font-size: 12px; }
+  .listing-desc { white-space: pre-wrap; line-height: 1.7; padding: 14px;
+    background: var(--bg); border-radius: 8px; }
+  .image-brief { padding: 14px; background: var(--bg); border-radius: 8px; margin-top: 8px; }
+  .image-brief .h { font-weight: 600; margin-bottom: 4px; }
+
+  /* ─────────── 加载/提示 ─────────── */
+  .loading { text-align: center; padding: 40px; color: var(--text-soft); }
+  .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--border);
+    border-top-color: var(--primary); border-radius: 50%; animation: spin 1s linear infinite;
+    margin-right: 8px; vertical-align: middle; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .toast { position: fixed; bottom: 24px; right: 24px; padding: 12px 18px; background: var(--text);
+    color: white; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.15);
+    z-index: 1000; max-width: 400px; }
+  .toast.error { background: var(--error); }
+  .toast.success { background: var(--success); }
+
+  /* ─────────── 状态徽章 ─────────── */
+  .status-badge { display: inline-block; padding: 2px 10px; border-radius: 12px;
+    font-size: 11px; font-weight: 500; }
+  .status-DISCOVERED, .status-SELECTED { background: var(--primary-soft); color: var(--primary); }
+  .status-SOURCING, .status-PROFIT_CHECKING, .status-LISTING_PREPARING { background: var(--warn-soft); color: #92400e; }
+  .status-SOURCE_FOUND, .status-PROFIT_PASS, .status-READY_FOR_REVIEW { background: var(--success-soft); color: #047857; }
+  .status-PROFIT_FAIL, .status-REJECTED { background: var(--error-soft); color: #b91c1c; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>🤖 外贸电商运营 Agent</h1>
+    <span class="subtitle">执行回放 · Stage 1-4</span>
+    <span style="margin-left:8px; padding:2px 8px; background:#16a34a; color:white; border-radius:10px; font-size:11px;">BUILD 0528c</span>
+    <div class="right">
+      <span id="ollamaHealth" class="health unknown">Ollama: 检测中…</span>
+      <span id="apiBase" style="color:var(--text-soft); font-size:12px;"></span>
+    </div>
+  </header>
+
+  <aside>
+    <div class="sec-title" style="display:block;">
+      <button class="btn" style="padding:4px 12px; font-size:13px; width:100%; margin-bottom:4px;"
+              onclick="showOverview()">🏠 市场总览</button>
+      <button class="btn" style="padding:4px 12px; font-size:13px; width:100%; margin-bottom:4px;"
+              onclick="showDailyOps()">📅 今日运营</button>
+      <button class="btn" style="padding:4px 12px; font-size:13px; width:100%; margin-bottom:4px;"
+              onclick="showTrends()">📈 多日趋势</button>
+      <button class="btn" style="padding:4px 12px; font-size:13px; width:100%;"
+              onclick="showJobs()">⚙️ 任务监控</button>
+    </div>
+    <div class="sec-title">
+      候选商品 <span class="count" id="candCount">0</span>
+      <span style="margin-left:auto;">
+        <button class="btn" style="padding:2px 8px; font-size:12px;" onclick="refreshAll()">⟳</button>
+      </span>
+    </div>
+    <div class="cand-list" id="candList">
+      <div class="loading"><span class="spinner"></span>加载中…</div>
+    </div>
+  </aside>
+
+  <main id="main">
+    <div class="empty-hint">
+      <h3>选择左侧一个候选商品查看详情</h3>
+      <p>没有候选？运行 <code>python 2.py</code> 插入测试候选</p>
+    </div>
+  </main>
+</div>
+
+<script>
+// ─────────── 配置 ───────────
+const API_BASE = "http://localhost:8000";
+document.getElementById('apiBase').textContent = API_BASE;
+
+// ─────────── 状态 ───────────
+const state = {
+  candidates: [],
+  selectedId: null,
+  detail: null,            // 候选详情（含 tasks/suppliers）
+  selectedTaskId: null,
+  taskSteps: null,         // ReAct 步骤
+  activeTab: 'overview',
+  running: false,          // 是否在跑 orchestrator
+};
+
+// ─────────── 工具 ───────────
+function $(id) { return document.getElementById(id); }
+function html(str) { const t = document.createElement('template'); t.innerHTML = str.trim(); return t.content.firstElementChild; }
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function fmt(n, d = 2) { if (n == null || isNaN(n)) return '—'; return Number(n).toFixed(d); }
+function pct(n) { if (n == null) return '—'; return (n * 100).toFixed(1) + '%'; }
+
+function toast(msg, type = '') {
+  const t = html(`<div class="toast ${type}">${esc(msg)}</div>`);
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3000);
+}
+
+async function api(path, opts = {}) {
+  const r = await fetch(API_BASE + path, {
+    headers: { 'Content-Type': 'application/json' },
+    ...opts,
+  });
+  if (!r.ok) {
+    const txt = await r.text();
+    throw new Error(`HTTP ${r.status}: ${txt.slice(0, 200)}`);
+  }
+  return r.json();
+}
+
+// 简易 JSON 着色
+function syntaxHL(obj) {
+  let s = JSON.stringify(obj, null, 2);
+  if (!s) return '';
+  return esc(s)
+    .replace(/"([^"]+)":/g, '<span class="k">"$1"</span>:')
+    .replace(/: "([^"]*)"/g, ': <span class="s">"$1"</span>')
+    .replace(/: (-?\d+\.?\d*)/g, ': <span class="n">$1</span>');
+}
+
+const ACTION_ICON = {
+  generate_1688_keywords: '🔤',
+  search_1688_products: '🔍',
+  parse_1688_product_detail: '📄',
+  compare_product_similarity: '🔁',
+  evaluate_supplier: '🏭',
+  calculate_profit: '💰',
+  rank_sourcing_candidates: '📊',
+  save_sourcing_result: '💾',
+  '<final_answer>': '🎯',
+  '<parse_failed>': '⚠️',
+};
+
+const STAGES = [
+  { stage: 'selection', label: '选品' },
+  { stage: 'sourcing', label: '找货源' },
+  { stage: 'profit', label: '利润' },
+  { stage: 'listing', label: '上架' },
+  { stage: 'review', label: '待复核' },
+];
+
+// ─────────── 健康检查 ───────────
+async function checkHealth() {
+  try {
+    const r = await api('/api/agents/health');
+    const el = $('ollamaHealth');
+    if (r?.data?.ollama === 'up') {
+      el.className = 'health up';
+      el.textContent = `Ollama: ${r.data.default_model}`;
+    } else {
+      el.className = 'health down';
+      el.textContent = 'Ollama: down';
+    }
+  } catch (e) {
+    $('ollamaHealth').className = 'health down';
+    $('ollamaHealth').textContent = 'API: 离线';
+  }
+}
+
+// ─────────── 候选列表 ───────────
+async function loadCandidates() {
+  try {
+    const r = await api('/api/candidates');
+    state.candidates = r.data || [];
+    $('candCount').textContent = state.candidates.length;
+    renderCandList();
+  } catch (e) {
+    $('candList').innerHTML = `<div class="loading" style="color:var(--error)">加载失败: ${esc(e.message)}</div>`;
+  }
+}
+
+function renderCandList() {
+  const list = $('candList');
+  if (!state.candidates.length) {
+    list.innerHTML = `<div class="loading">暂无候选。<br><br>运行 <code>python 2.py</code></div>`;
+    return;
+  }
+  list.innerHTML = '';
+  state.candidates.forEach(c => {
+    const item = html(`
+      <div class="cand-item ${c.candidate_id === state.selectedId ? 'active' : ''}"
+           onclick="selectCandidate('${esc(c.candidate_id)}')">
+        <div class="name">${esc(c.name_cn || c.candidate_id)}</div>
+        <div class="meta">
+          <span class="status-badge status-${esc(c.status)}">${esc(c.status)}</span>
+          <span class="id">${esc(c.candidate_id)}</span>
+        </div>
+      </div>
+    `);
+    list.appendChild(item);
+  });
+}
+
+// ─────────── 选中候选 ───────────
+async function selectCandidate(cid) {
+  console.log('[react_replay] selectCandidate 被调用:', cid);
+  // 🔴 关键：清掉所有后台轮询定时器，否则会每 5s 覆盖右侧主面板
+  _clearAllTimers();
+
+  state.selectedId = cid;
+  state.selectedTaskId = null;
+  state.taskSteps = null;
+  state.activeTab = 'overview';
+  renderCandList();
+  $('main').innerHTML = `<div class="loading"><span class="spinner"></span>加载候选详情…</div>`;
+  try {
+    const r = await api(`/api/candidates/${encodeURIComponent(cid)}`);
+    state.detail = r.data;
+    renderDetail();
+  } catch (e) {
+    $('main').innerHTML = `<div class="empty-hint" style="color:var(--error)">加载失败: ${esc(e.message)}</div>`;
+  }
+}
+
+// 为当前选中候选生成上架包（调 ListingAgent，30-60s）
+async function generateListing() {
+  if (!state.selectedId) { toast('请先选择一个候选', 'error'); return; }
+  const btn = document.getElementById('genListingBtn');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> 生成中…(约1-2分钟，两阶段)'; }
+  try {
+    const r = await api('/api/agents/listing', {
+      method: 'POST',
+      body: JSON.stringify({ candidate_id: state.selectedId }),
+    });
+    if (r.success === false) {
+      throw new Error(r.error || r.message || 'ListingAgent 失败');
+    }
+    toast('上架包已生成 ✓', 'success');
+    // 重新加载候选详情（extra_json 已回写 listing），并切到上架包 tab
+    await selectCandidate(state.selectedId);
+    state.activeTab = 'listing';
+    renderTab();
+  } catch (e) {
+    toast('生成失败: ' + e.message, 'error');
+    if (btn) { btn.disabled = false; btn.innerHTML = '⚡ 生成上架包'; }
+  }
+}
+
+// 清掉所有可能在跑的后台轮询定时器
+function _clearAllTimers() {
+  try {
+    if (typeof _dailyOpsRefreshTimer !== 'undefined' && _dailyOpsRefreshTimer) {
+      clearInterval(_dailyOpsRefreshTimer); _dailyOpsRefreshTimer = null;
+    }
+  } catch (e) {}
+  try {
+    if (typeof _jobsRefreshTimer !== 'undefined' && _jobsRefreshTimer) {
+      clearInterval(_jobsRefreshTimer); _jobsRefreshTimer = null;
+    }
+  } catch (e) {}
+}
+
+// ─────────── 主面板渲染 ───────────
+function renderDetail() {
+  if (!state.detail) return;
+  const d = state.detail;
+  const cand = d.candidate || d;
+  const tasks = d.sourcing_tasks || d.tasks || [];
+  const suppliers = d.suppliers || [];
+  const extra = parseExtra(cand.extra_json);
+
+  const currentStage = cand.current_stage || 'selection';
+
+  // 状态机轨道
+  const stageStripIdx = STAGES.findIndex(s => s.stage === currentStage);
+  const stageStrip = STAGES.map((s, i) => {
+    let cls = 'step';
+    if (cand.status === 'REJECTED' || cand.status === 'PROFIT_FAIL') {
+      if (i <= stageStripIdx) cls += ' fail';
+    } else if (cand.status === 'READY_FOR_REVIEW' || cand.status === 'LISTED') {
+      cls += ' done';
+    } else {
+      if (i < stageStripIdx) cls += ' done';
+      else if (i === stageStripIdx) cls += ' current';
+    }
+    return `<div class="${cls}">${s.label}</div>`;
+  }).join('<span style="color:var(--text-dim)">›</span>');
+
+  $('main').innerHTML = `
+    <div class="cand-head">
+      <div class="title-row">
+        <h2>${esc(cand.name_cn || cand.candidate_id)}</h2>
+        <span class="status-badge status-${esc(cand.status)}">${esc(cand.status)}</span>
+        <span class="id">${esc(cand.candidate_id)}</span>
+      </div>
+      <div class="ru">${esc(cand.name_ru || '')}</div>
+      <div class="stage-track">${stageStrip}</div>
+      <div class="actions">
+        <button class="btn primary" onclick="runOrchestrator('advance')" ${state.running ? 'disabled' : ''}>
+          ${state.running ? '<span class="spinner"></span>跑动中…' : '⏵ 推进一步'}
+        </button>
+        <button class="btn" onclick="runOrchestrator('full')" ${state.running ? 'disabled' : ''}>
+          ⏭ 全流程跑完（~5min）
+        </button>
+        <button class="btn" onclick="selectCandidate('${esc(cand.candidate_id)}')">⟳ 刷新</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab ${state.activeTab==='overview'?'active':''}" onclick="setTab('overview')">总览</button>
+      <button class="tab ${state.activeTab==='replay'?'active':''}" onclick="setTab('replay')">🎯 决策回放</button>
+      <button class="tab ${state.activeTab==='steps'?'active':''}" onclick="setTab('steps')">
+        ReAct 步骤<span class="badge">${tasks.length}</span>
+      </button>
+      <button class="tab ${state.activeTab==='suppliers'?'active':''}" onclick="setTab('suppliers')">
+        供应商<span class="badge">${suppliers.length}</span>
+      </button>
+      <button class="tab ${state.activeTab==='profit'?'active':''}" onclick="setTab('profit')">利润</button>
+      <button class="tab ${state.activeTab==='listing'?'active':''}" onclick="setTab('listing')">上架包</button>
+      <button class="tab ${state.activeTab==='feedback'?'active':''}" onclick="setTab('feedback')">📝 运营反馈</button>
+      <button class="tab ${state.activeTab==='raw'?'active':''}" onclick="setTab('raw')">原始数据</button>
+    </div>
+
+    <div id="tabContent"></div>
+  `;
+  renderTab();
+}
+
+function setTab(t) { state.activeTab = t; renderTab(); }
+
+function parseExtra(s) {
+  if (!s) return {};
+  try { return typeof s === 'string' ? JSON.parse(s) : s; }
+  catch (e) { return {}; }
+}
+
+// ─────────── Tab 内容 ───────────
+function renderTab() {
+  const el = $('tabContent');
+  const d = state.detail;
+  const cand = d.candidate || d;
+  const tasks = d.sourcing_tasks || d.tasks || [];
+  const suppliers = d.suppliers || [];
+  const extra = parseExtra(cand.extra_json);
+
+  switch (state.activeTab) {
+    case 'overview': el.innerHTML = renderOverview(cand, tasks, suppliers, extra); break;
+    case 'replay':   el.innerHTML = renderDecisionReplay(cand, tasks, suppliers, extra); break;
+    case 'steps':    renderStepsTab(el, tasks); break;
+    case 'suppliers': el.innerHTML = renderSuppliersTab(suppliers); break;
+    case 'profit':   el.innerHTML = renderProfit(extra.profit_result); break;
+    case 'listing':  el.innerHTML = renderListing(extra.listing); break;
+    case 'feedback': renderFeedbackTab(el, cand); break;
+    case 'raw':      el.innerHTML = `<div class="card"><pre class="step-code">${syntaxHL(d)}</pre></div>`; break;
+  }
+}
+
+// ─────────── 🎯 决策回放（时间线视图）───────────
+function renderDecisionReplay(cand, tasks, suppliers, extra) {
+  // 各阶段数据
+  const score = extra.score || cand.opportunity_score;
+  const level = extra.opportunity_level || (cand.opportunity_score >= 80 ? 'A+' :
+    cand.opportunity_score >= 65 ? 'A' : cand.opportunity_score >= 50 ? 'B' :
+    cand.opportunity_score >= 35 ? 'C' : 'D');
+  const reason = extra.reason || cand.reason;
+  const features = extra.suggested_actions || [];
+  const riskPoints = extra.risk_points || [];
+  const marketData = extra.market_data || {};
+  const selectionCriteria = extra.selection_criteria || {};
+  const sourcingTaskId = extra.sourcing_task_id;
+  const sourcingTask = tasks.find(t => t.task_id === sourcingTaskId) || tasks[0];
+  const profit = extra.profit_result;
+  const profitAttempts = extra.profit_attempts || [];
+  const profitFinalPrice = extra.profit_final_price_rub;
+  const listing = extra.listing;
+  const listingAttempts = extra.listing_attempts || [];
+  const isReadyForReview = cand.status === 'READY_FOR_REVIEW';
+
+  // 时间线节点构造
+  const dot = (color) => `<div style="width:14px; height:14px; border-radius:50%; background:${color}; border:3px solid white; box-shadow:0 0 0 2px ${color}; flex-shrink:0; margin-top:6px;"></div>`;
+  const line = `<div style="width:2px; flex:1; background:var(--border); margin:4px 6px;"></div>`;
+
+  const stageCard = (icon, title, color, content) => `
+    <div style="display:flex; gap:14px; margin-bottom:0;">
+      <div style="display:flex; flex-direction:column; align-items:center;">
+        ${dot(color)}
+        ${line}
+      </div>
+      <div style="flex:1; padding-bottom:20px;">
+        <div style="font-size:15px; font-weight:600; margin-bottom:8px;">
+          ${icon} ${title}
+        </div>
+        ${content}
+      </div>
+    </div>
+  `;
+
+  const finalCard = (icon, title, color, content) => `
+    <div style="display:flex; gap:14px;">
+      <div style="display:flex; flex-direction:column; align-items:center;">
+        ${dot(color)}
+      </div>
+      <div style="flex:1;">
+        <div style="font-size:15px; font-weight:600; margin-bottom:8px;">
+          ${icon} ${title}
+        </div>
+        ${content}
+      </div>
+    </div>
+  `;
+
+  // ─── Stage 1: 选品 ───
+  const fmtPct = v => v != null ? (v * 100).toFixed(1) + '%' : '—';
+  const fmtNum = v => v != null ? Number(v).toLocaleString() : '—';
+  const selectionContent = `
+    <div style="padding:12px; background:white; border-radius:8px; border:1px solid var(--border);">
+      <div style="display:flex; align-items:center; gap:8px; margin-bottom:10px;">
+        <span class="status-badge" style="background:var(--primary-soft); color:var(--primary); font-size:13px;">
+          ${esc(level || '?')} · ${score ? score.toFixed(0) : '?'} 分
+        </span>
+        <span style="color:var(--text-soft); font-size:12px;">由 ${esc(cand.source_type || 'manual')} 选出</span>
+      </div>
+
+      ${reason ? `<div style="color:var(--text); margin-bottom:10px; line-height:1.6;">${esc(reason)}</div>` : ''}
+
+      ${Object.keys(marketData).some(k => marketData[k] != null) ? `
+        <div style="margin-bottom:10px;">
+          <div style="font-size:12px; color:var(--text-soft); font-weight:500; margin-bottom:6px;">📊 驱动选品的关键指标</div>
+          <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:6px;">
+            ${marketData.revenue != null ? `<div style="background:var(--bg); border-radius:6px; padding:8px; text-align:center;">
+              <div style="font-size:15px; font-weight:600; color:var(--text);">₽${fmtNum(marketData.revenue)}</div>
+              <div style="font-size:11px; color:var(--text-soft);">类目月销售额</div>
+            </div>` : ''}
+            ${marketData.revenue_growth_rate != null ? `<div style="background:var(--bg); border-radius:6px; padding:8px; text-align:center;">
+              <div style="font-size:15px; font-weight:600; color:${marketData.revenue_growth_rate >= 0.1 ? 'var(--success)' : marketData.revenue_growth_rate >= 0 ? 'var(--text)' : 'var(--error)'};">
+                ${fmtPct(marketData.revenue_growth_rate)}
+              </div>
+              <div style="font-size:11px; color:var(--text-soft);">增长率</div>
+            </div>` : ''}
+            ${marketData.cross_border_share != null ? `<div style="background:var(--bg); border-radius:6px; padding:8px; text-align:center;">
+              <div style="font-size:15px; font-weight:600; color:${marketData.cross_border_share >= 0.3 ? 'var(--success)' : 'var(--warn)'};">
+                ${fmtPct(marketData.cross_border_share)}
+              </div>
+              <div style="font-size:11px; color:var(--text-soft);">跨境份额</div>
+            </div>` : ''}
+            ${marketData.return_rate != null ? `<div style="background:var(--bg); border-radius:6px; padding:8px; text-align:center;">
+              <div style="font-size:15px; font-weight:600; color:${marketData.return_rate <= 0.2 ? 'var(--success)' : marketData.return_rate <= 0.35 ? 'var(--warn)' : 'var(--error)'};">
+                ${fmtPct(marketData.return_rate)}
+              </div>
+              <div style="font-size:11px; color:var(--text-soft);">退货率</div>
+            </div>` : ''}
+            ${marketData.rival_count != null ? `<div style="background:var(--bg); border-radius:6px; padding:8px; text-align:center;">
+              <div style="font-size:15px; font-weight:600; color:var(--text);">${marketData.rival_count}</div>
+              <div style="font-size:11px; color:var(--text-soft);">竞对数</div>
+            </div>` : ''}
+            ${marketData.avg_price != null ? `<div style="background:var(--bg); border-radius:6px; padding:8px; text-align:center;">
+              <div style="font-size:15px; font-weight:600; color:var(--text);">₽${fmtNum(marketData.avg_price)}</div>
+              <div style="font-size:11px; color:var(--text-soft);">类目均价</div>
+            </div>` : ''}
+          </div>
+        </div>
+      ` : ''}
+
+      ${riskPoints.length > 0 ? `
+        <div style="margin-bottom:10px; padding:8px 10px; background:var(--warn-soft); border-radius:6px; border-left:3px solid var(--warn);">
+          <div style="font-size:12px; font-weight:500; color:#92400e; margin-bottom:4px;">⚠️ 风险点</div>
+          ${riskPoints.map(r => `<div style="font-size:12px; color:#78350f; margin-top:2px;">• ${esc(r)}</div>`).join('')}
+        </div>
+      ` : ''}
+
+      ${features.length > 0 ? `
+        <div style="margin-bottom:8px;">
+          <strong style="font-size:12px; color:var(--text-soft);">建议动作：</strong>
+          <span style="margin-left:4px;">${features.map(f => `<span class="kw" style="margin:2px;">${esc(f)}</span>`).join('')}</span>
+        </div>
+      ` : ''}
+
+      ${Object.keys(selectionCriteria).some(k => selectionCriteria[k] != null) ? `
+        <div style="font-size:11px; color:var(--text-dim); margin-top:6px; padding-top:6px; border-top:1px solid var(--border-soft);">
+          筛选条件：
+          ${selectionCriteria.min_growth_rate != null ? `增长≥${fmtPct(selectionCriteria.min_growth_rate)}` : ''}
+          ${selectionCriteria.max_return_rate != null ? `· 退货≤${fmtPct(selectionCriteria.max_return_rate)}` : ''}
+          ${selectionCriteria.only_cross_border ? '· 仅跨境' : ''}
+          ${selectionCriteria.level ? `· L${selectionCriteria.level}` : ''}
+        </div>
+      ` : ''}
+
+      ${extra.category_id ? `
+        <div style="margin-top:8px;">
+          <button class="btn" style="padding:2px 8px; font-size:11px;"
+                  onclick="showCategoryScore('${esc(extra.category_id)}')">📈 查看完整评分拆解</button>
+        </div>
+      ` : ''}
+    </div>
+  `;
+
+  // ─── Stage 2: 找货源 ───
+  const sourcingContent = sourcingTask ? `
+    <div style="padding:12px; background:white; border-radius:8px; border:1px solid var(--border);">
+      <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+        <span class="status-badge" style="background:${sourcingTask.status==='success'?'var(--success-soft)':'var(--error-soft)'}; color:${sourcingTask.status==='success'?'#047857':'#b91c1c'};">
+          ${esc(sourcingTask.status)}
+        </span>
+        <span style="color:var(--text-soft); font-size:12px;">
+          ${sourcingTask.total_steps || '?'} 步 ReAct · 任务 <code style="font-size:10px;">${esc(sourcingTask.task_id)}</code>
+        </span>
+      </div>
+      ${sourcingTask.final_decision ? `
+        <div style="color:var(--text); margin-bottom:8px; font-size:13px;">
+          <strong>LLM 决策：</strong>${esc(sourcingTask.final_decision)}
+        </div>
+      ` : ''}
+      ${suppliers.length > 0 ? `
+        <div style="margin-top:8px;">
+          <strong style="font-size:12px; color:var(--text-soft);">Top ${Math.min(3, suppliers.length)} 候选供应商：</strong>
+        </div>
+        <table class="suppliers" style="margin-top:4px; font-size:12px;">
+          <tbody>
+            ${suppliers.slice(0, 3).map(s => `
+              <tr>
+                <td><span class="rank-badge r${s.rank_no || 9}">${s.rank_no || '?'}</span></td>
+                <td><strong>${esc(s.supplier_name || '?')}</strong></td>
+                <td>¥${(s.purchase_price_cny || 0).toFixed(1)}</td>
+                <td>MOQ ${s.moq || '-'}</td>
+                <td>sim ${(s.similarity_score || 0).toFixed(2)}</td>
+                <td>sup ${(s.supplier_score || 0).toFixed(0)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      ` : ''}
+      <div style="margin-top:6px;">
+        <button class="btn" style="padding:2px 8px; font-size:11px;"
+                onclick="state.activeTab='steps'; state.selectedTaskId='${esc(sourcingTask.task_id)}'; renderTab();">
+          📜 查看完整 ReAct ${sourcingTask.total_steps || '?'} 步
+        </button>
+      </div>
+    </div>
+  ` : `<div style="padding:12px; color:var(--text-soft);">还未跑找货源</div>`;
+
+  // ─── Stage 3: 利润 ───
+  let profitContent;
+  if (!profit) {
+    profitContent = `<div style="padding:12px; color:var(--text-soft);">还未算利润</div>`;
+  } else {
+    const retried = profitAttempts.length > 1;
+    profitContent = `
+      <div style="padding:12px; background:white; border-radius:8px; border:1px solid var(--border);">
+        <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+          <span class="status-badge" style="background:${profit.profit_rate >= 0.30 ? 'var(--success-soft)' : profit.profit_rate >= 0.15 ? 'var(--warn-soft)' : 'var(--error-soft)'}; color:${profit.profit_rate >= 0.30 ? '#047857' : profit.profit_rate >= 0.15 ? '#92400e' : '#b91c1c'};">
+            ${(profit.profit_rate * 100).toFixed(1)}% — ${esc(profit.verdict || '?')}
+          </span>
+          <span style="color:var(--text-soft); font-size:13px;">
+            售价 ${profit.sell_price_rub}₽ → 利润 ¥${(profit.profit_cny || 0).toFixed(1)}
+          </span>
+        </div>
+        ${retried ? `
+          <div style="padding:10px; background:var(--warn-soft); border-radius:6px; margin-bottom:8px; font-size:12px;">
+            ⚠️ <strong>原价不通过，自动重试调价：</strong>
+            <table style="margin-top:6px; width:100%;">
+              ${profitAttempts.map((a, i) => `
+                <tr>
+                  <td>#${a.attempt}</td>
+                  <td>售价 ${a.sell_price_rub}₽</td>
+                  <td>毛利 ${(a.profit_rate * 100).toFixed(1)}%</td>
+                  <td>${a.verdict}</td>
+                  <td>${a.profit_rate >= 0.15 ? '✅ 通过' : '❌'}</td>
+                </tr>
+              `).join('')}
+            </table>
+            ${profitFinalPrice ? `<div style="margin-top:6px;">最终售价: <strong>${profitFinalPrice}₽</strong>（已自动调整）</div>` : ''}
+          </div>
+        ` : ''}
+        <div style="font-size:12px; color:var(--text-soft);">
+          采购 ¥${(profit.cost_breakdown?.purchase || 0).toFixed(1)} ·
+          头程 ¥${(profit.cost_breakdown?.first_mile || 0).toFixed(1)} ·
+          佣金 ¥${(profit.cost_breakdown?.commission || 0).toFixed(1)} ·
+          其他 ¥${((profit.cost_breakdown?.ad_reserve || 0) + (profit.cost_breakdown?.return_loss || 0) + (profit.cost_breakdown?.fx_loss || 0) + (profit.cost_breakdown?.domestic_shipping || 0)).toFixed(1)}
+        </div>
+        <button class="btn" style="padding:2px 8px; font-size:11px; margin-top:6px;"
+                onclick="state.activeTab='profit'; renderTab();">📊 完整成本拆解</button>
+      </div>
+    `;
+  }
+
+  // ─── Stage 4: Listing ───
+  let listingContent;
+  if (!listing) {
+    const listingErr = extra.listing_error;
+    listingContent = `
+      <div style="padding:12px; color:var(--text-soft);">
+        ${listingErr ? `<div style="color:var(--error); font-size:12px; margin-bottom:8px;">上次生成失败: ${esc(String(listingErr).slice(0,120))}</div>` : '还未生成上架包'}
+        <button class="btn" id="genListingBtn" style="margin-top:6px;"
+                onclick="generateListing()">⚡ 生成上架包</button>
+      </div>`;
+  } else {
+    const isTwoStage = listingAttempts.length > 0 && listingAttempts[0].attempt !== undefined;
+    listingContent = `
+      <div style="padding:12px; background:white; border-radius:8px; border:1px solid var(--border);">
+        <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+          <span class="status-badge" style="background:var(--success-soft); color:#047857;">✓ 已生成</span>
+          ${isTwoStage ? `
+            <span style="color:var(--text-soft); font-size:12px;">两阶段生成</span>
+          ` : ''}
+        </div>
+        ${listingAttempts.length > 0 ? `
+          <div style="font-size:12px; color:var(--text-soft); margin-bottom:8px;">
+            重试历程: ${listingAttempts.map(a => `<code style="margin:0 2px;">${a.attempt}#${a.temperature} ${a.status==='success'?'✅':'❌'}</code>`).join(' ')}
+          </div>
+        ` : ''}
+        <div style="font-size:13px; margin-bottom:4px;">
+          <strong>标题:</strong> ${esc((listing.title_ru || '').slice(0, 100))}${(listing.title_ru || '').length > 100 ? '…' : ''}
+        </div>
+        <div style="font-size:12px; color:var(--text-soft);">
+          ${(listing.keywords_ru || []).length} 关键词 · ${(listing.bullet_points_ru || []).length} 卖点 · ${(listing.image_brief || []).length} 张图 · 锚定价 ${listing.pricing_advice?.anchor_price_rub || '?'}₽
+        </div>
+        <button class="btn" style="padding:2px 8px; font-size:11px; margin-top:6px;"
+                onclick="state.activeTab='listing'; renderTab();">📋 查看完整上架包 (一键复制)</button>
+      </div>
+    `;
+  }
+
+  // ─── Final: 状态 ───
+  const finalIcon = isReadyForReview ? '✅' : cand.status === 'REJECTED' ? '❌' : cand.status === 'PROFIT_FAIL' ? '⛔' : '⏳';
+  const finalColor = isReadyForReview ? 'var(--success)' : cand.status === 'REJECTED' || cand.status === 'PROFIT_FAIL' ? 'var(--error)' : 'var(--warn)';
+  const finalText = isReadyForReview ? '已就绪 - 可以贴到 Ozon 上架' :
+                    cand.status === 'PROFIT_FAIL' ? '利润不够 - 已拒绝' :
+                    cand.status === 'REJECTED' ? '已拒绝' :
+                    `当前状态: ${cand.status}`;
+  const finalContent = `
+    <div style="padding:14px; background:white; border-radius:8px; border:2px solid ${finalColor};">
+      <div style="font-size:16px; font-weight:600; color:${finalColor};">${finalText}</div>
+      <div style="color:var(--text-soft); font-size:12px; margin-top:4px;">
+        更新于 ${esc(cand.updated_at || '?')}
+        · 创建于 ${esc(cand.created_at || '?')}
+      </div>
+    </div>
+  `;
+
+  return `
+    <div class="card" style="background:linear-gradient(to right, var(--primary-soft), white);">
+      <h3>🎯 候选决策完整回放</h3>
+      <div style="color:var(--text-soft);">从被选中到推荐上架的全部推理链。点击各阶段按钮跳转看详情。</div>
+    </div>
+
+    <div class="card">
+      ${stageCard('📅', 'Stage 1 · 选品 (ProductSelection)', 'var(--primary)', selectionContent)}
+      ${stageCard('🔍', 'Stage 2 · 找货源 (SourcingReAct)', 'var(--warn)', sourcingContent)}
+      ${stageCard('💰', 'Stage 3 · 利润测算 (ProfitCalculator)', profit && profit.profit_rate >= 0.15 ? 'var(--success)' : profit ? 'var(--error)' : 'var(--text-dim)', profitContent)}
+      ${stageCard('🇷🇺', 'Stage 4 · 上架包 (ListingAgent)', listing ? 'var(--success)' : 'var(--text-dim)', listingContent)}
+      ${finalCard(finalIcon, '终态', finalColor, finalContent)}
+    </div>
+  `;
+}
+
+function renderOverview(cand, tasks, suppliers, extra) {
+  const profit = extra.profit_result || {};
+  const listing = extra.listing || {};
+  return `
+    <div class="card">
+      <h3>📍 当前进度</h3>
+      <div class="row"><span class="label">阶段</span><span>${esc(cand.current_stage || '—')}</span></div>
+      <div class="row"><span class="label">原因</span><span>${esc(cand.reason || '—')}</span></div>
+      <div class="row"><span class="label">最后更新</span><span>${esc(cand.updated_at || '—')}</span></div>
+    </div>
+
+    <div class="card">
+      <h3>🔍 找货源任务</h3>
+      ${tasks.length === 0 ? '<div style="color:var(--text-soft)">还未跑过找货源</div>' :
+        tasks.map(t => `
+          <div class="row">
+            <span class="label">${esc(t.task_id || '')}</span>
+            <span>
+              <span class="status-badge status-${t.status==='success'?'PROFIT_PASS':'PROFIT_FAIL'}">${esc(t.status)}</span>
+              ${t.total_steps ? `${t.total_steps} 步` : ''}
+              · ${esc(t.created_at || '')}
+            </span>
+          </div>
+        `).join('')
+      }
+    </div>
+
+    ${(() => {
+      if (!suppliers.length) return '';
+      // 取最新任务（tasks 已按 id desc 返回，第一个就是最新）
+      const latestTask = tasks[0];
+      const latestSuppliers = latestTask
+        ? suppliers.filter(s => s.task_id === latestTask.task_id)
+            .sort((a, b) => (a.rank_no || 9) - (b.rank_no || 9))
+        : suppliers.slice().sort((a, b) => (a.rank_no || 9) - (b.rank_no || 9));
+      const top3 = latestSuppliers.slice(0, 3);
+      if (!top3.length) return '';
+      return `
+        <div class="card">
+          <h3>🏭 货源候选（最新任务 Top ${top3.length}）</h3>
+          ${latestTask ? `<div style="color:var(--text-soft); font-size:12px; margin-bottom:12px;">
+            任务 <code style="background:var(--bg); padding:1px 6px; border-radius:3px;">${esc(latestTask.task_id)}</code>
+            · ${esc(latestTask.created_at || '')}
+          </div>` : ''}
+          ${top3.map(s => `
+            <div class="row">
+              <span class="label">
+                <span class="rank-badge r${s.rank_no || 9}">${s.rank_no || '?'}</span>
+                ${esc(s.supplier_name)}
+              </span>
+              <span>
+                ¥${fmt(s.purchase_price_cny)} · MOQ ${s.moq || '—'} ·
+                利润 ${pct(s.estimated_profit_rate)}
+              </span>
+            </div>
+          `).join('')}
+          ${suppliers.length > top3.length ? `<div style="color:var(--text-soft); font-size:12px; margin-top:10px; padding-top:10px; border-top:1px solid var(--border-soft);">
+            历史共 ${suppliers.length} 条候选（${tasks.length} 个任务）→ 切到 "供应商" Tab 查看全部
+          </div>` : ''}
+        </div>
+      `;
+    })()}
+
+    ${profit.profit_rate != null ? `
+    <div class="card">
+      <h3>💰 利润速览</h3>
+      <div class="profit-hero">
+        <div class="profit-tile ${profit.profit_rate >= 0.3 ? 'green' : profit.profit_rate >= 0.15 ? 'amber' : 'red'}">
+          <div class="v">${pct(profit.profit_rate)}</div>
+          <div class="l">毛利率</div>
+        </div>
+        <div class="profit-tile">
+          <div class="v">¥${fmt(profit.profit_cny)}</div>
+          <div class="l">单件利润</div>
+        </div>
+        <div class="profit-tile">
+          <div class="v">${profit.verdict || '—'}</div>
+          <div class="l">判定</div>
+        </div>
+      </div>
+    </div>` : ''}
+
+    ${listing.title_ru ? `
+    <div class="card">
+      <h3>🇷🇺 俄语标题（点击 "上架包" 看完整）</h3>
+      <div style="font-size:15px; line-height:1.5;">${esc(listing.title_ru)}</div>
+    </div>` : ''}
+  `;
+}
+
+function renderStepsTab(el, tasks) {
+  if (!tasks.length) {
+    el.innerHTML = `<div class="card"><div style="color:var(--text-soft); text-align:center; padding:40px;">
+      还没有跑过找货源任务。点击上方"推进一步"开始。</div></div>`;
+    return;
+  }
+
+  el.innerHTML = `
+    <div class="card">
+      <h3>选择任务查看步骤回放</h3>
+      ${tasks.map(t => `
+        <div class="row">
+          <span class="label">
+            <button class="btn ${state.selectedTaskId===t.task_id?'primary':''}"
+                    style="font-size:12px; padding:4px 10px;"
+                    onclick="selectTask('${esc(t.task_id)}')">${esc(t.task_id)}</button>
+          </span>
+          <span>
+            <span class="status-badge status-${t.status==='success'?'PROFIT_PASS':'PROFIT_FAIL'}">${esc(t.status)}</span>
+            ${t.total_steps || '?'} 步 · ${esc(t.created_at || '')}
+            ${t.final_decision ? `<br><span style="color:var(--text-soft); font-size:12px;">${esc(t.final_decision)}</span>` : ''}
+          </span>
+        </div>
+      `).join('')}
+    </div>
+    <div id="stepsArea"></div>
+  `;
+
+  if (state.selectedTaskId) {
+    loadTaskSteps(state.selectedTaskId);
+  }
+}
+
+async function selectTask(taskId) {
+  state.selectedTaskId = taskId;
+  state.taskSteps = null;
+  renderTab();
+}
+
+async function loadTaskSteps(taskId) {
+  const area = $('stepsArea');
+  if (!area) return;
+  area.innerHTML = `<div class="loading"><span class="spinner"></span>加载步骤…</div>`;
+  try {
+    const r = await api(`/api/agents/sourcing/tasks/${encodeURIComponent(taskId)}`);
+    state.taskSteps = r.data;
+    renderStepsList(area, r.data);
+  } catch (e) {
+    area.innerHTML = `<div class="card" style="color:var(--error)">加载失败: ${esc(e.message)}</div>`;
+  }
+}
+
+function renderStepsList(area, data) {
+  const steps = data.steps || [];
+  area.innerHTML = `
+    <div class="card">
+      <h3>📜 ReAct 执行轨迹 (${steps.length} 步)</h3>
+      <div style="margin-top:8px;">
+        ${steps.map((s, i) => renderStepCard(s, i)).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderStepCard(s, idx) {
+  const action = s.action_name || '';
+  const icon = ACTION_ICON[action] || '🔧';
+  let inputObj = null, obsRaw = s.observation || '';
+  try { if (s.action_input) inputObj = JSON.parse(s.action_input); } catch(e) {}
+  let obsObj = null;
+  try { obsObj = JSON.parse(obsRaw); } catch(e) {}
+
+  const isFinal = action === '<final_answer>';
+  const isError = s.status === 'parsing_error' || s.status === 'failed';
+  const noClass = isFinal ? 'final' : (isError ? s.status : '');
+
+  return `
+    <div class="step-card" id="step-${idx}">
+      <div class="step-head" onclick="document.getElementById('step-${idx}').classList.toggle('expanded')">
+        <div class="step-no ${noClass}">${s.step_index}</div>
+        <div class="step-action"><span class="icon">${icon}</span>${esc(action)}</div>
+        <div class="step-meta">${s.duration_ms ? `${s.duration_ms}ms` : ''}</div>
+        <span class="step-status ${esc(s.status||'')}">${esc(s.status||'')}</span>
+        <span class="step-arrow">▶</span>
+      </div>
+      <div class="step-body">
+        ${s.thought ? `
+          <div class="step-section">
+            <div class="sec-label">💭 Thought</div>
+            <div class="step-thought">${esc(s.thought)}</div>
+          </div>` : ''}
+        ${inputObj ? `
+          <div class="step-section">
+            <div class="sec-label">📥 Action Input</div>
+            <pre class="step-code">${syntaxHL(inputObj)}</pre>
+          </div>` : ''}
+        ${obsRaw ? `
+          <div class="step-section">
+            <div class="sec-label">📤 Observation</div>
+            <pre class="step-code">${obsObj ? syntaxHL(obsObj) : esc(obsRaw)}</pre>
+          </div>` : ''}
+        ${s.error_message ? `
+          <div class="step-section">
+            <div class="sec-label" style="color:var(--error)">❌ Error</div>
+            <div class="step-thought" style="border-color:var(--error)">${esc(s.error_message)}</div>
+          </div>` : ''}
+      </div>
+    </div>
+  `;
+}
+
+function renderSuppliersTab(suppliers) {
+  if (!suppliers.length) return `<div class="card">还没有供应商数据</div>`;
+  return `
+    <div class="card">
+      <h3>🏭 候选供应商</h3>
+      <table class="suppliers">
+        <thead>
+          <tr>
+            <th>Rank</th>
+            <th>供应商 / 商品</th>
+            <th>采购价</th>
+            <th>MOQ</th>
+            <th>相似度</th>
+            <th>供应商分</th>
+            <th>利润率</th>
+            <th>推荐理由</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${suppliers.map(s => `
+            <tr>
+              <td><span class="rank-badge r${s.rank_no || 9}">${s.rank_no || '?'}</span></td>
+              <td>
+                <div style="font-weight:500">${esc(s.supplier_name)}</div>
+                <div style="color:var(--text-soft); font-size:12px;">${esc(s.product_title || '')}</div>
+              </td>
+              <td>¥${fmt(s.purchase_price_cny)}</td>
+              <td>${s.moq || '—'}</td>
+              <td>
+                ${fmt(s.similarity_score, 3)}
+                <div class="score-bar"><div style="width:${(s.similarity_score || 0) * 100}%"></div></div>
+              </td>
+              <td>
+                ${fmt(s.supplier_score, 0)}
+                <div class="score-bar"><div style="width:${(s.supplier_score || 0)}%; background:var(--success)"></div></div>
+              </td>
+              <td>${pct(s.estimated_profit_rate)}</td>
+              <td style="max-width:200px; font-size:12px;">${esc(s.recommendation || '')}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+function renderProfit(p) {
+  if (!p) return `<div class="card">还没有利润数据。先跑找货源。</div>`;
+  const cb = p.cost_breakdown || {};
+  const tiers = p.price_tiers || [];
+  return `
+    <div class="card">
+      <h3>💰 利润快照（售价 ${p.sell_price_rub}₽）</h3>
+      <div class="profit-hero">
+        <div class="profit-tile ${p.profit_rate >= 0.3 ? 'green' : p.profit_rate >= 0.15 ? 'amber' : 'red'}">
+          <div class="v">${pct(p.profit_rate)}</div>
+          <div class="l">毛利率</div>
+        </div>
+        <div class="profit-tile">
+          <div class="v">¥${fmt(p.profit_cny)}</div>
+          <div class="l">单件利润</div>
+        </div>
+        <div class="profit-tile">
+          <div class="v">${p.verdict || '—'}</div>
+          <div class="l">判定</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>📊 成本拆解</h3>
+      ${Object.entries(cb).map(([k, v]) => `
+        <div class="row"><span class="label">${k}</span><span>¥${fmt(v)}</span></div>
+      `).join('')}
+      <div class="row" style="margin-top:8px; padding-top:8px; border-top:1px solid var(--border); font-weight:600;">
+        <span class="label">总成本</span><span>¥${fmt(p.total_cost_cny)}</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>🎚️ 售价档位对比</h3>
+      <table class="suppliers">
+        <thead><tr><th>售价</th><th>利润</th><th>利润率</th></tr></thead>
+        <tbody>
+          ${tiers.map(t => `
+            <tr>
+              <td>${t.sell_price_rub}₽</td>
+              <td>¥${fmt(t.profit_cny)}</td>
+              <td>
+                ${pct(t.profit_rate)}
+                <div class="score-bar"><div style="width:${Math.max(0, (t.profit_rate||0) * 100)}%;
+                  background:${t.profit_rate >= 0.3 ? 'var(--success)' : t.profit_rate >= 0.15 ? 'var(--warn)' : 'var(--error)'}"></div></div>
+              </td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+// ─────────── 📝 运营反馈 Tab ───────────
+async function renderFeedbackTab(el, cand) {
+  const cid = cand.candidate_id;
+  el.innerHTML = `<div class="card">加载反馈历史中…</div>`;
+  let history = [];
+  try {
+    const r = await api(`/api/candidates/${encodeURIComponent(cid)}/feedback`);
+    history = r.data || r || [];
+  } catch (e) {
+    el.innerHTML = `<div class="card">加载失败：${esc(e.message)}</div>`;
+    return;
+  }
+
+  const fmtPct = v => v == null ? '—' : (v * 100).toFixed(1) + '%';
+  const fmtNum = v => v == null ? '—' : (+v).toFixed(2);
+  const outcomeChip = oc => {
+    const map = { success: ['#16a34a', '✅ 成功'], fail: ['#dc2626', '❌ 失败'],
+                  pending: ['#6b7280', '⏳ 进行中'], paused: ['#d97706', '⏸ 暂停'] };
+    const [c, l] = map[oc] || ['#6b7280', oc || '—'];
+    return `<span style="background:${c};color:#fff;padding:2px 8px;border-radius:10px;font-size:12px;">${l}</span>`;
+  };
+
+  el.innerHTML = `
+    <div class="card">
+      <h3 style="margin-top:0;">📝 录入新反馈</h3>
+      <p style="color:#666;font-size:13px;">A 级候选打样后回写实际数据，用于反向校准评分模型。预测快照后端自动捕获。</p>
+      <form id="feedbackForm" onsubmit="submitFeedback(event, '${esc(cid)}')">
+        <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:12px;">
+          <label>实际采购价 (¥)<input name="actual_purchase_cny" type="number" step="0.01" placeholder="如 28.50"></label>
+          <label>实际售价 (₽)<input name="actual_sell_rub" type="number" step="0.01" placeholder="如 1290"></label>
+          <label>实际销量 (件)<input name="actual_units_sold" type="number" step="1" placeholder="如 45"></label>
+          <label>实际销售额 (₽)<input name="actual_revenue_rub" type="number" step="0.01"></label>
+          <label>实际退货率 (0-1)<input name="actual_return_rate" type="number" step="0.001" placeholder="如 0.18"></label>
+          <label>实际利润率 (0-1)<input name="actual_profit_rate" type="number" step="0.001" placeholder="留空自动估算"></label>
+          <label>试销天数<input name="trial_period_days" type="number" step="1" placeholder="如 14"></label>
+          <label>状态
+            <select name="outcome">
+              <option value="pending">⏳ 进行中</option>
+              <option value="success">✅ 成功</option>
+              <option value="fail">❌ 失败</option>
+              <option value="paused">⏸ 暂停</option>
+            </select>
+          </label>
+          <label style="grid-column:span 3;">备注<textarea name="notes" rows="2" style="width:100%;" placeholder="任何观察备注：广告 ROI、差评关键词、退货原因等"></textarea></label>
+        </div>
+        <button type="submit" class="btn" style="margin-top:12px;">💾 提交反馈</button>
+        <span id="feedbackMsg" style="margin-left:12px;color:#666;"></span>
+      </form>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <h3 style="margin-top:0;">📜 历史反馈 (${history.length})</h3>
+      ${history.length === 0 ? `<p style="color:#999;">尚无反馈记录。打样验证后回填即可参与对账。</p>` : `
+        <table style="width:100%;border-collapse:collapse;font-size:13px;">
+          <thead>
+            <tr style="background:#f5f5f5;">
+              <th style="padding:6px;text-align:left;">时间</th>
+              <th style="padding:6px;">状态</th>
+              <th style="padding:6px;">预测利润率</th>
+              <th style="padding:6px;">实际利润率</th>
+              <th style="padding:6px;">误差</th>
+              <th style="padding:6px;">销量</th>
+              <th style="padding:6px;">备注</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${history.map(h => {
+              const err = (h.predicted_profit_rate != null && h.actual_profit_rate != null)
+                ? (h.actual_profit_rate - h.predicted_profit_rate) : null;
+              const errColor = err == null ? '#999' : (Math.abs(err) > 0.1 ? '#dc2626' : '#16a34a');
+              return `<tr style="border-top:1px solid #eee;">
+                <td style="padding:6px;">${esc((h.created_at || '').slice(0,16))}</td>
+                <td style="padding:6px;text-align:center;">${outcomeChip(h.outcome)}</td>
+                <td style="padding:6px;text-align:right;">${fmtPct(h.predicted_profit_rate)}</td>
+                <td style="padding:6px;text-align:right;">${fmtPct(h.actual_profit_rate)}</td>
+                <td style="padding:6px;text-align:right;color:${errColor};">${err == null ? '—' : (err > 0 ? '+' : '') + (err * 100).toFixed(1) + '%'}</td>
+                <td style="padding:6px;text-align:right;">${h.actual_units_sold ?? '—'}</td>
+                <td style="padding:6px;color:#666;">${esc(h.notes || '')}</td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      `}
+    </div>
+  `;
+}
+
+async function submitFeedback(ev, cid) {
+  ev.preventDefault();
+  const f = ev.target;
+  const msg = document.getElementById('feedbackMsg');
+  const payload = {};
+  for (const el of f.elements) {
+    if (!el.name) continue;
+    if (el.value === '') continue;
+    payload[el.name] = el.type === 'number' ? Number(el.value) : el.value;
+  }
+  msg.textContent = '提交中…';
+  try {
+    await api(`/api/candidates/${encodeURIComponent(cid)}/feedback`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    msg.textContent = '✅ 已录入';
+    f.reset();
+    renderTab();  // 重新拉历史
+  } catch (e) {
+    msg.textContent = '❌ ' + e.message;
+  }
+}
+
+function renderListing(l) {
+  if (!l) return `
+    <div class="card">
+      <div style="margin-bottom:10px; color:var(--text-soft);">还没有上架资料。可点下方按钮立即生成（约 1-2 分钟），或等编排器流程跑到此阶段自动生成。</div>
+      <button class="btn primary" id="genListingBtn" onclick="generateListing()">⚡ 生成上架包</button>
+    </div>`;
+
+  // 把 listing 暂存到 window 给复制函数用
+  window._currentListing = l;
+
+  const copyBtn = (label, fn) => `<button class="btn" style="padding:2px 8px; font-size:11px; margin-left:6px;" onclick="${fn}">📋 ${label}</button>`;
+  const formattedKeywords = (l.keywords_ru || []).join(', ');
+  const formattedBullets = (l.bullet_points_ru || []).map(b => `• ${b}`).join('\n');
+
+  return `
+    <div class="card" style="border-left:4px solid var(--primary); background:linear-gradient(to right, var(--primary-soft), white);">
+      <h3>⚡ 快速复制（一键贴 Ozon 后台）</h3>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn primary" onclick="copyListingField('title')">📋 标题</button>
+        <button class="btn primary" onclick="copyListingField('keywords')">📋 关键词</button>
+        <button class="btn primary" onclick="copyListingField('bullets')">📋 五点卖点</button>
+        <button class="btn primary" onclick="copyListingField('description')">📋 详情描述</button>
+        <button class="btn" onclick="copyListingField('all_text')">📋 全部俄文（分段）</button>
+        <button class="btn" onclick="copyListingField('all_markdown')">📋 完整 Markdown</button>
+      </div>
+      <div style="margin-top:8px; color:var(--text-soft); font-size:12px;">
+        💡 复制后点 Ozon 后台对应字段粘贴即可
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>🇷🇺 主标题 ${copyBtn('复制', "copyListingField('title')")}</h3>
+      <div class="listing-title">${esc(l.title_ru || '')}</div>
+      <div style="color:var(--text-soft); font-size:11px; margin-top:4px;">${(l.title_ru || '').length} 字符（Ozon 推荐 ≤200）</div>
+      ${l.title_alt_ru && l.title_alt_ru.length ? `
+        <h3 style="margin-top:16px;">备选标题</h3>
+        ${l.title_alt_ru.map((t, i) => `
+          <div class="listing-title" style="margin-bottom:8px; position:relative;">
+            ${esc(t)}
+            <button class="btn" style="position:absolute; right:8px; top:8px; padding:2px 8px; font-size:11px;"
+                    onclick="copyText(${JSON.stringify(t).replace(/"/g, '&quot;')})">📋</button>
+          </div>
+        `).join('')}
+      ` : ''}
+    </div>
+
+    ${l.keywords_ru && l.keywords_ru.length ? `
+    <div class="card">
+      <h3>🔑 关键词（${l.keywords_ru.length}） ${copyBtn('复制全部', "copyListingField('keywords')")}</h3>
+      <div class="kw-cloud">
+        ${l.keywords_ru.map(k => `<span class="kw" style="cursor:pointer;" onclick="copyText(${JSON.stringify(k).replace(/"/g, '&quot;')})" title="点击复制">${esc(k)}</span>`).join('')}
+      </div>
+      <div style="color:var(--text-soft); font-size:11px; margin-top:6px;">💡 点单个词复制单个；上方按钮复制全部（逗号分隔）</div>
+    </div>` : ''}
+
+    ${l.bullet_points_ru && l.bullet_points_ru.length ? `
+    <div class="card">
+      <h3>📌 五点卖点 ${copyBtn('复制全部', "copyListingField('bullets')")}</h3>
+      <ul class="listing-bullets">
+        ${l.bullet_points_ru.map(b => `
+          <li style="position:relative; padding-right:30px;">
+            ${esc(b)}
+            <button class="btn" style="position:absolute; right:0; top:-2px; padding:0px 6px; font-size:11px;"
+                    onclick="copyText(${JSON.stringify(b).replace(/"/g, '&quot;')})">📋</button>
+          </li>
+        `).join('')}
+      </ul>
+    </div>` : ''}
+
+    ${l.description_ru ? `
+    <div class="card">
+      <h3>📝 详情描述 ${copyBtn('复制', "copyListingField('description')")}</h3>
+      <div class="listing-desc">${esc(l.description_ru)}</div>
+    </div>` : ''}
+
+    ${l.image_brief && l.image_brief.length ? `
+    <div class="card">
+      <h3>📸 图片 Brief（${l.image_brief.length}）</h3>
+      ${l.image_brief.map(img => `
+        <div class="image-brief">
+          <div class="h" style="display:flex; align-items:center;">
+            图 ${img.image_no || '?'} · ${esc(img.purpose || '')}
+            <button class="btn" style="margin-left:auto; padding:2px 8px; font-size:11px;"
+                    onclick="copyImageBrief(${img.image_no || 0})">📋 复制 brief</button>
+          </div>
+          ${img.scene_cn ? `<div><strong>场景：</strong>${esc(img.scene_cn)}</div>` : ''}
+          ${img.copy_ru ? `<div><strong>文字：</strong><span style="background:var(--primary-soft); padding:1px 6px; border-radius:3px;">${esc(img.copy_ru)}</span>
+              <button class="btn" style="padding:0px 6px; font-size:10px; margin-left:4px;" onclick="copyText(${JSON.stringify(img.copy_ru).replace(/"/g, '&quot;')})">📋</button></div>` : ''}
+          ${img.design_note_cn ? `<div><strong>设计要点：</strong>${esc(img.design_note_cn)}</div>` : ''}
+        </div>
+      `).join('')}
+    </div>` : ''}
+
+    ${l.pricing_advice ? `
+    <div class="card">
+      <h3>💵 定价建议</h3>
+      <div class="profit-hero">
+        <div class="profit-tile" style="cursor:pointer;" onclick="copyText('${l.pricing_advice.anchor_price_rub || ''}')">
+          <div class="v">${l.pricing_advice.anchor_price_rub || '—'}₽</div>
+          <div class="l">锚定价 <span style="color:var(--text-dim);">点击复制</span></div>
+        </div>
+        <div class="profit-tile green" style="cursor:pointer;" onclick="copyText('${l.pricing_advice.promo_price_rub || ''}')">
+          <div class="v">${l.pricing_advice.promo_price_rub || '—'}₽</div>
+          <div class="l">促销价 <span style="color:var(--text-dim);">点击复制</span></div>
+        </div>
+      </div>
+      ${l.pricing_advice.advice_cn ? `<div class="listing-desc">${esc(l.pricing_advice.advice_cn)}</div>` : ''}
+    </div>` : ''}
+  `;
+}
+
+// ─────────── 剪贴板复制 ───────────
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(String(text));
+    toast(`已复制 (${String(text).length} 字符)`, 'success');
+  } catch (e) {
+    // fallback: 老浏览器或非 https 用 execCommand
+    const ta = document.createElement('textarea');
+    ta.value = String(text);
+    ta.style.position = 'fixed'; ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); toast('已复制', 'success'); }
+    catch (e2) { toast(`复制失败: ${e2.message}`, 'error'); }
+    document.body.removeChild(ta);
+  }
+}
+
+function copyListingField(field) {
+  const l = window._currentListing || {};
+  let text = '';
+  switch (field) {
+    case 'title':
+      text = l.title_ru || '';
+      break;
+    case 'keywords':
+      text = (l.keywords_ru || []).join(', ');
+      break;
+    case 'bullets':
+      text = (l.bullet_points_ru || []).map(b => `• ${b}`).join('\n');
+      break;
+    case 'description':
+      text = l.description_ru || '';
+      break;
+    case 'all_text':
+      text = [
+        '=== TITLE / Название ===',
+        l.title_ru || '',
+        '',
+        '=== KEYWORDS / Ключевые слова ===',
+        (l.keywords_ru || []).join(', '),
+        '',
+        '=== BULLET POINTS / Преимущества ===',
+        (l.bullet_points_ru || []).map(b => `• ${b}`).join('\n'),
+        '',
+        '=== DESCRIPTION / Описание ===',
+        l.description_ru || '',
+      ].join('\n');
+      break;
+    case 'all_markdown':
+      // 调后端的导出端点拿 markdown
+      if (!state.selectedId) return toast('未选中候选');
+      fetch(`${API_BASE}/api/agents/listing/export/${encodeURIComponent(state.selectedId)}?format=markdown`)
+        .then(r => r.text())
+        .then(md => copyText(md))
+        .catch(e => toast(`失败: ${e.message}`, 'error'));
+      return;
+    default:
+      return;
+  }
+  if (!text) return toast('字段为空', 'error');
+  copyText(text);
+}
+
+function copyImageBrief(imageNo) {
+  const l = window._currentListing || {};
+  const img = (l.image_brief || []).find(i => i.image_no === imageNo);
+  if (!img) return toast('未找到该图', 'error');
+  const text = [
+    `图 ${img.image_no} · ${img.purpose || ''}`,
+    `场景: ${img.scene_cn || ''}`,
+    `文字: ${img.copy_ru || ''}`,
+    `设计要点: ${img.design_note_cn || ''}`,
+  ].join('\n');
+  copyText(text);
+}
+
+// ─────────── 触发编排器 ───────────
+async function runOrchestrator(mode) {
+  if (state.running) return;
+  if (!state.selectedId) return toast('请先选择候选');
+
+  const targetRub = prompt('目标售价（卢布）', '1290');
+  if (!targetRub) return;
+
+  state.running = true;
+  renderDetail();
+  toast(mode === 'full' ? '全流程跑动中（最多 8 分钟，期间不要刷新）…' : '推进一步中…');
+
+  const path = mode === 'full' ? '/api/orchestrator/run-full' : '/api/orchestrator/advance';
+  try {
+    const r = await api(path, {
+      method: 'POST',
+      body: JSON.stringify({
+        candidate_id: state.selectedId,
+        target_price_rub: parseFloat(targetRub),
+      }),
+    });
+    state.running = false;
+    if (r.success) {
+      toast(`完成 (${r.data?.steps_taken || 1} 步)`, 'success');
+    } else {
+      toast(r.error || '执行失败', 'error');
+    }
+    await selectCandidate(state.selectedId);
+    await loadCandidates();
+  } catch (e) {
+    state.running = false;
+    toast(`错误: ${e.message}`, 'error');
+    renderDetail();
+  }
+}
+
+// ─────────── 全局刷新 ───────────
+async function refreshAll() {
+  await Promise.all([checkHealth(), loadCandidates()]);
+  if (state.selectedId) await selectCandidate(state.selectedId);
+}
+
+// ─────────── 今日运营总览 ───────────
+let _dailyOpsRefreshTimer = null;
+async function showDailyOps() {
+  state.selectedId = null;
+  _clearAllTimers();   // 清掉任务监控等其它栏的轮询，避免它们 5s 后盖回本面板
+  renderCandList();
+  $('main').innerHTML = `<div class="loading"><span class="spinner"></span>加载今日运营状态…</div>`;
+  try {
+    const r = await api('/api/dashboard/daily-ops?platform=OZON');
+    renderDailyOps(r.data);
+    // 如有 running jobs，每 5 秒自动刷新
+    if ((r.data.running_jobs || []).length > 0) {
+      _dailyOpsRefreshTimer = setInterval(async () => {
+        // 铁律：用户一旦点进某个候选详情，立刻停刷新，绝不重画主面板盖掉详情
+        if (state.selectedId) {
+          clearInterval(_dailyOpsRefreshTimer);
+          _dailyOpsRefreshTimer = null;
+          return;
+        }
+        try {
+          const rr = await api('/api/dashboard/daily-ops?platform=OZON');
+          if (state.selectedId) return;   // 请求期间又切走了，丢弃结果
+          renderDailyOps(rr.data);
+          if ((rr.data.running_jobs || []).length === 0) {
+            clearInterval(_dailyOpsRefreshTimer);
+            _dailyOpsRefreshTimer = null;
+          }
+        } catch (e) { /* 静默 */ }
+      }, 5000);
+    }
+  } catch (e) {
+    $('main').innerHTML = `<div class="empty-hint" style="color:var(--error)">加载失败: ${esc(e.message)}</div>`;
+  }
+}
+
+function renderDailyOps(d) {
+  const imp = d.data_status?.imported_today || {};
+  const cs = d.candidates?.by_status || {};
+  const today = d.candidates?.today_created || [];
+  const running = d.running_jobs || [];
+  const jobs24h = d.jobs_24h || {};
+  const fx = d.exchange_rate || {};
+  const na = d.next_action || {};
+
+  const dataFresh = d.data_status?.is_data_fresh;
+
+  $('main').innerHTML = `
+    <div class="cand-head">
+      <div class="title-row">
+        <h2>📅 今日运营总览</h2>
+        <span class="status-badge" style="background:var(--primary-soft); color:var(--primary);">${esc(d.today)}</span>
+        <span style="margin-left:auto; color:var(--text-soft); font-size:12px;">
+          数据快照: <strong>${esc(d.latest_data_snapshot || '无')}</strong>
+          ${dataFresh ? '<span style="color:var(--success);">✓ 今日</span>' : '<span style="color:var(--warn);">⚠️ 非今日</span>'}
+        </span>
+      </div>
+    </div>
+
+    <div class="card" style="border-left:4px solid var(--primary);">
+      <h3>💡 下一步建议（Step ${na.step || '?'}）</h3>
+      <div style="font-size:16px; font-weight:600; margin-bottom:6px;">${esc(na.title || '系统空闲')}</div>
+      ${na.cmd ? `<div><strong>命令行：</strong><code style="background:var(--code-bg); color:var(--code-text); padding:2px 8px; border-radius:4px;">${esc(na.cmd)}</code></div>` : ''}
+      ${na.or_api ? `<div style="margin-top:4px;"><strong>或 API：</strong><code>${esc(na.or_api)}</code></div>` : ''}
+      <div style="margin-top:14px; padding-top:14px; border-top:1px solid var(--border-soft);">
+        <strong>一键自动跑日报：</strong>
+        <div style="margin:8px 0;">
+          <label style="cursor:pointer;">
+            <input type="checkbox" id="opOrchestrate" />
+            <span style="margin-left:4px;">同时自动跑 orchestrator（每候选 5-8 min, 全部 30 min）</span>
+          </label>
+        </div>
+        <button class="btn primary" onclick="runFullPipeline()">🤖 跑今日流水线</button>
+        <button class="btn" style="margin-left:4px;" onclick="viewPipelineHistory()">📜 历史记录</button>
+        <div id="pipelineResult" style="margin-top:10px;"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>📥 今日数据导入</h3>
+      ${Object.keys(imp).length === 0 ?
+        `<div style="color:var(--text-soft);">今天还没导入。运行 <code>python import_seerfar.py</code> 或调 <code>POST /api/import/auto-scan</code></div>` :
+        `<table class="suppliers">
+          <thead><tr><th>数据类型</th><th>文件数</th><th>行数</th></tr></thead>
+          <tbody>
+            ${Object.entries(imp).map(([k, v]) => `
+              <tr><td>${esc(k)}</td><td>${v.files}</td><td>${(v.rows || 0).toLocaleString()}</td></tr>
+            `).join('')}
+          </tbody>
+        </table>`
+      }
+    </div>
+
+    ${(cs.LISTING_PREPARING || 0) > 0 ? `
+      <div class="card" style="border-left:4px solid var(--warn);">
+        <h3>⚠️ 卡住的 listing（${cs.LISTING_PREPARING}）</h3>
+        <div style="color:var(--text-soft); margin-bottom:8px;">
+          这些候选已找到货源 + 利润通过，但 listing 生成失败。点击下方按钮自动重试（每个降温度尝试 3 次）。
+        </div>
+        <button class="btn primary" onclick="retryStuckListings()">🔄 批量救活</button>
+        <div id="retryResult" style="margin-top:8px;"></div>
+      </div>
+    ` : ''}
+
+    <div class="card">
+      <h3>🎯 候选商品状态分布</h3>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+        ${Object.entries(cs).map(([s, n]) => `
+          <span class="status-badge status-${esc(s)}" style="padding:6px 12px; font-size:13px;">${esc(s)}: <strong>${n}</strong></span>
+        `).join('') || '<span style="color:var(--text-soft);">暂无候选</span>'}
+      </div>
+      ${today.length > 0 ? `
+        <h4 style="margin-top:16px; color:var(--text-soft);">今天创建的（${today.length}）</h4>
+        <table class="suppliers">
+          <tbody>
+            ${today.map(c => `
+              <tr style="cursor:pointer;" onclick="selectCandidate('${esc(c.candidate_id)}')">
+                <td><strong>${esc(c.name_cn || c.candidate_id)}</strong></td>
+                <td><span class="status-badge status-${esc(c.status)}">${esc(c.status)}</span></td>
+                <td style="color:var(--text-soft); font-size:12px;">${esc(c.current_stage)}</td>
+                <td style="color:var(--text-soft); font-size:12px;">${esc(c.updated_at)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      ` : ''}
+    </div>
+
+    ${running.length > 0 ? `
+      <div class="card" style="border-left:4px solid var(--warn);">
+        <h3>⚙️ 正在运行的任务（${running.length}）<span style="font-size:12px; color:var(--text-soft); margin-left:8px;">每 5s 自动刷新</span></h3>
+        ${running.map(j => `
+          <div style="padding:10px 0; border-bottom:1px solid var(--border-soft);">
+            <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
+              <code style="font-size:11px;">${esc(j.job_id)}</code>
+              <span style="color:var(--text-soft);">${esc(j.candidate_id)}</span>
+              <span style="margin-left:auto; font-weight:600;">${j.progress_pct}%</span>
+            </div>
+            <div style="height:6px; background:var(--border-soft); border-radius:3px; overflow:hidden;">
+              <div style="height:100%; width:${j.progress_pct}%; background:var(--primary); transition:width 0.3s;"></div>
+            </div>
+            <div style="color:var(--text-soft); font-size:12px; margin-top:4px;">${esc(j.current_step)}</div>
+          </div>
+        `).join('')}
+      </div>
+    ` : ''}
+
+    <div class="card">
+      <h3>📊 24h 任务汇总</h3>
+      <div style="display:flex; gap:12px;">
+        ${['queued','running','success','failed','cancelled'].map(s => `
+          <div class="profit-tile" style="flex:1;">
+            <div class="v" style="color:${s==='success'?'var(--success)':s==='failed'?'var(--error)':s==='running'?'var(--warn)':'var(--text)'};">
+              ${jobs24h[s] || 0}
+            </div>
+            <div class="l">${s}</div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+
+    <div class="card" style="border-left:4px solid var(--success);">
+      <h3>🧮 评分规则层（规则计算，无 LLM）</h3>
+      <div style="color:var(--text-soft); margin-bottom:8px;">
+        把 22 个原始字段（增长/竞争/利润/物流/风险）聚合成 0-100 机会分，写入 analysis_category_score 表。
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn primary" onclick="runRecalculate()">⚙️ 重算所有类目评分</button>
+        <button class="btn" onclick="viewOpportunityRanking()">🏆 看机会榜 Top 50</button>
+      </div>
+      <div id="scoreResult" style="margin-top:12px;"></div>
+    </div>
+
+    <div class="card">
+      <h3>💱 实时汇率 RUB → CNY</h3>
+      <div style="display:flex; align-items:center; gap:16px;">
+        <div style="font-size:28px; font-weight:600; color:var(--primary);">
+          1₽ = ${(fx.rate || 0).toFixed(4)} ¥
+        </div>
+        <div style="color:var(--text-soft); font-size:12px;">
+          来源: ${esc(fx.source || '?')}<br>
+          更新: ${esc(fx.fetched_at || '?')}
+          ${fx.is_fresh ? '<span style="color:var(--success);">· 新鲜</span>' : '<span style="color:var(--warn);">· 陈旧</span>'}
+        </div>
+        <button class="btn" style="margin-left:auto;" onclick="refreshFx()">⟳ 强制刷新</button>
+      </div>
+    </div>
+  `;
+}
+
+async function retryStuckListings() {
+  const el = $('retryResult');
+  if (!el) return;
+  el.innerHTML = `<div class="loading"><span class="spinner"></span>批量重试中，每个 1-2 分钟…</div>`;
+  try {
+    const r = await api('/api/ops/retry-stuck-listings', { method: 'POST' });
+    const d = r.data || {};
+    if (d.retried === 0) {
+      el.innerHTML = `<div style="color:var(--success);">✓ ${d.message || '无卡住候选'}</div>`;
+      return;
+    }
+    el.innerHTML = `
+      <div style="padding:10px; background:var(--bg); border-radius:6px;">
+        <div style="font-weight:600; margin-bottom:6px;">
+          重试 ${d.retried} 个 · ✅ 成功 ${d.success} · ❌ 失败 ${d.failed}
+        </div>
+        ${(d.details || []).map(r => `
+          <div style="padding:4px 0; font-size:13px;">
+            ${r.status === 'success' ? '✅' : '❌'}
+            <code>${esc(r.candidate_id)}</code>
+            <strong>${esc(r.name_cn)}</strong>
+            ${r.status === 'success' ? `<span style="color:var(--text-soft);">(${r.attempts} 次尝试)</span>` : ''}
+            ${r.error ? `<div style="color:var(--error); font-size:11px; margin-left:24px;">${esc(r.error)}</div>` : ''}
+          </div>
+        `).join('')}
+      </div>
+    `;
+    // 刷新页面
+    setTimeout(() => showDailyOps(), 2000);
+  } catch (e) {
+    el.innerHTML = `<div style="color:var(--error)">失败: ${esc(e.message)}</div>`;
+  }
+}
+
+async function refreshFx() {
+  try {
+    const r = await api('/api/services/exchange-rate?force_refresh=true');
+    toast(`汇率已更新: 1₽ = ${r.data.rate.toFixed(4)}¥ (来源: ${r.data.source})`, 'success');
+    showDailyOps();
+  } catch (e) {
+    toast(`刷新失败: ${e.message}`, 'error');
+  }
+}
+
+// ─────────── 规则评分层 ───────────
+async function runRecalculate() {
+  const el = $('scoreResult');
+  if (!el) return;
+  el.innerHTML = `<div class="loading"><span class="spinner"></span>重算评分中（应几秒内完成，纯规则计算）…</div>`;
+  try {
+    const r = await api('/api/analysis/recalculate', { method: 'POST' });
+    if (!r.success) {
+      el.innerHTML = `<div style="color:var(--error)">失败: ${esc(r.error || r.message)}</div>`;
+      return;
+    }
+    const d = r.data || {};
+    const lvl = d.level_distribution || {};
+    const tags = d.tag_distribution || {};
+    const top10 = d.top10_opportunity || [];
+
+    el.innerHTML = `
+      <div style="padding:14px; background:var(--bg); border-radius:8px;">
+        <div style="font-size:14px; margin-bottom:8px;">
+          ✅ 已评分 <strong>${d.scored_count}</strong> 个类目
+          · 日期 <code>${esc(d.snapshot_date)}</code>
+          · 用时 <span style="color:var(--text-soft);">${esc(d.computed_at)}</span>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+          <strong style="margin-right:4px;">等级分布:</strong>
+          ${['A+','A','B','C','D'].map(L => `
+            <span class="status-badge" style="background:${L==='A+'?'var(--success-soft)':L==='A'?'var(--primary-soft)':L==='B'?'var(--warn-soft)':L==='C'?'#f3f4f6':'var(--error-soft)'};
+              color:${L==='A+'?'#047857':L==='A'?'var(--primary)':L==='B'?'#92400e':L==='C'?'var(--text-soft)':'#b91c1c'};">
+              ${L}: ${lvl[L] || 0}
+            </span>
+          `).join('')}
+        </div>
+
+        <div style="margin-bottom:12px;">
+          <strong>标签热度:</strong>
+          <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">
+            ${Object.entries(tags).slice(0,12).map(([t,n]) => `
+              <span class="kw">${esc(t)} <strong>${n}</strong></span>
+            `).join('')}
+          </div>
+        </div>
+
+        <strong>🏆 Top 10 机会类目:</strong>
+        <table class="suppliers" style="margin-top:6px;">
+          <tbody>
+            ${top10.map((c, i) => `
+              <tr style="cursor:pointer;" onclick="showCategoryScore('${esc(c.category_id)}')">
+                <td style="width:30px;"><span class="rank-badge ${i<3?'r'+(i+1):'r3'}">${i+1}</span></td>
+                <td><strong>${esc(c.category_name || '?')}</strong>
+                  <div style="color:var(--text-soft); font-size:11px;">${esc(c.category_id)}</div>
+                </td>
+                <td style="text-align:right;">
+                  <div style="font-size:18px; font-weight:600; color:var(--primary);">${c.score}</div>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+        <div style="margin-top:8px; color:var(--text-soft); font-size:12px;">
+          点表格里某一行可以看完整的 5 子分数拆解
+        </div>
+      </div>
+    `;
+  } catch (e) {
+    el.innerHTML = `<div style="color:var(--error)">异常: ${esc(e.message)}</div>`;
+  }
+}
+
+async function viewOpportunityRanking() {
+  const el = $('scoreResult');
+  if (!el) return;
+  el.innerHTML = `<div class="loading"><span class="spinner"></span>加载机会榜…</div>`;
+  try {
+    const r = await api('/api/analysis/opportunity-ranking?limit=50');
+    const rows = r.data || [];
+    if (rows.length === 0) {
+      el.innerHTML = `<div style="color:var(--text-soft);">还没有评分数据。先点"⚙️ 重算所有类目评分"</div>`;
+      return;
+    }
+    el.innerHTML = `
+      <div style="padding:8px; background:var(--bg); border-radius:8px;">
+        <div style="margin-bottom:8px; color:var(--text-soft); font-size:12px;">机会榜 Top ${rows.length}（按 opportunity_score）</div>
+        <table class="suppliers">
+          <thead><tr>
+            <th>Rank</th><th>类目</th><th>等级</th><th>机会分</th>
+            <th>销售额</th><th>增长</th><th>跨境</th><th>退货</th>
+          </tr></thead>
+          <tbody>
+            ${rows.slice(0, 30).map((c, i) => `
+              <tr style="cursor:pointer;" onclick="showCategoryScore('${esc(c.category_id)}')">
+                <td><span class="rank-badge ${i<3?'r'+(i+1):'r3'}">${i+1}</span></td>
+                <td>
+                  <div style="font-weight:500;">${esc(c.cn_title || '?')}</div>
+                  <div style="color:var(--text-soft); font-size:11px;">L${c.level || '?'} · ${esc(c.category_id)}</div>
+                </td>
+                <td><span class="status-badge" style="background:var(--primary-soft); color:var(--primary);">${esc(c.opportunity_level || '?')}</span></td>
+                <td style="font-weight:600;">${c.opportunity_score || 0}</td>
+                <td>${(c.revenue || 0).toLocaleString()}₽</td>
+                <td style="color:${(c.revenue_growth_rate||0)>=0?'var(--success)':'var(--error)'};">
+                  ${(c.revenue_growth_rate||0)>=0?'+':''}${((c.revenue_growth_rate||0)*100).toFixed(0)}%
+                </td>
+                <td>${((c.cross_border_share||0)*100).toFixed(0)}%</td>
+                <td style="color:${(c.return_rate||0)>=0.30?'var(--error)':(c.return_rate||0)>=0.15?'var(--warn)':'var(--success)'};">
+                  ${((c.return_rate||0)*100).toFixed(0)}%
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  } catch (e) {
+    el.innerHTML = `<div style="color:var(--error)">异常: ${esc(e.message)}</div>`;
+  }
+}
+
+// ─────────── 自动调度：一键跑日报 ───────────
+async function runFullPipeline() {
+  const el = $('pipelineResult');
+  if (!el) return;
+  const doOrchestrate = document.getElementById('opOrchestrate')?.checked || false;
+  const expectedTime = doOrchestrate ? "30-40 分钟（含 orchestrate）" : "30-60 秒";
+  el.innerHTML = `<div class="loading"><span class="spinner"></span>已后台启动流水线，预计 ${expectedTime}…</div>`;
+  try {
+    const r = await api('/api/ops/run-daily-pipeline', {
+      method: 'POST',
+      body: JSON.stringify({
+        triggered_by: 'frontend',
+        do_orchestrate: doOrchestrate,
+      }),
+    });
+    if (!r.success) {
+      el.innerHTML = `<div style="color:var(--error)">启动失败: ${esc(r.error || r.message)}</div>`;
+      return;
+    }
+    el.innerHTML = `
+      <div style="padding:10px; background:var(--bg); border-radius:6px;">
+        ✓ 流水线已后台启动 · 正在轮询结果…
+        <span class="spinner" style="margin-left:8px;"></span>
+      </div>
+    `;
+    // 每 5 秒轮询最新一次执行
+    let pollCount = 0;
+    const pollId = setInterval(async () => {
+      pollCount++;
+      try {
+        const list = await api('/api/ops/pipeline-runs?limit=1');
+        const latest = (list.data || [])[0];
+        if (!latest) return;
+        if (latest.status === 'running') {
+          el.innerHTML = `
+            <div style="padding:10px; background:var(--bg); border-radius:6px;">
+              <strong>${esc(latest.run_id)}</strong>
+              <span class="status-badge" style="background:var(--warn-soft); color:#92400e; margin-left:8px;">running</span>
+              <span style="margin-left:8px; color:var(--text-soft); font-size:12px;">
+                Import:${latest.import_status || '...'}
+                Score:${latest.score_status || '...'}
+                Selection:${latest.selection_status || '...'}
+              </span>
+              <span class="spinner" style="margin-left:8px;"></span>
+              <span style="font-size:11px; color:var(--text-dim);">第 ${pollCount} 次查询</span>
+            </div>`;
+          return;
+        }
+        clearInterval(pollId);
+        // 完成 → 拿详情
+        const detail = await api(`/api/ops/pipeline-runs/${latest.run_id}`);
+        renderPipelineResult(detail.data);
+      } catch (e) {
+        // 静默重试
+      }
+      if (pollCount > 60) { clearInterval(pollId); }  // 5min 兜底
+    }, 5000);
+  } catch (e) {
+    el.innerHTML = `<div style="color:var(--error)">异常: ${esc(e.message)}</div>`;
+  }
+}
+
+function renderPipelineResult(d) {
+  const el = $('pipelineResult');
+  if (!el) return;
+  const imp = d.import_data || {};
+  const sc = d.score_data || {};
+  const sel = d.selection_data || {};
+  const orc = d.orchestrate_data || {};
+  const hasOrchestrate = d.orchestrate_status && d.orchestrate_status !== 'skipped';
+  const statusColor = d.status === 'success' ? 'var(--success)' :
+                       d.status === 'partial' ? 'var(--warn)' : 'var(--error)';
+
+  el.innerHTML = `
+    <div style="padding:14px; background:var(--bg); border-radius:8px; border-left:3px solid ${statusColor};">
+      <div style="display:flex; align-items:center; gap:8px; margin-bottom:10px;">
+        <strong style="font-size:15px;">${esc(d.run_id)}</strong>
+        <span class="status-badge" style="background:${statusColor}; color:white;">${esc(d.status)}</span>
+        <span style="color:var(--text-soft); font-size:12px;">${d.duration_seconds}s · ${esc(d.triggered_by || '?')}</span>
+      </div>
+
+      <div style="display:grid; grid-template-columns: repeat(${hasOrchestrate ? 4 : 3}, 1fr); gap:10px;">
+        <div style="padding:10px; background:white; border-radius:6px;">
+          <div style="font-size:11px; color:var(--text-soft); text-transform:uppercase;">📥 IMPORT</div>
+          <div style="font-size:14px; font-weight:600; color:${d.import_status==='success'?'var(--success)':d.import_status==='skipped'?'var(--text-soft)':'var(--error)'};">
+            ${esc(d.import_status || '-')}
+          </div>
+          ${imp.files_processed !== undefined ? `
+            <div style="font-size:12px; color:var(--text-soft);">${imp.files_processed} 文件 · ${(imp.total_rows_inserted || 0).toLocaleString()} 行</div>
+          ` : ''}
+          ${imp.reason ? `<div style="font-size:11px; color:var(--text-dim);">${esc(imp.reason)}</div>` : ''}
+        </div>
+
+        <div style="padding:10px; background:white; border-radius:6px;">
+          <div style="font-size:11px; color:var(--text-soft); text-transform:uppercase;">🧮 SCORE</div>
+          <div style="font-size:14px; font-weight:600; color:${d.score_status==='success'?'var(--success)':'var(--error)'};">
+            ${esc(d.score_status || '-')}
+          </div>
+          ${sc.scored_count !== undefined ? `
+            <div style="font-size:12px; color:var(--text-soft);">${sc.scored_count} 类目 · ${esc(sc.snapshot_date || '')}</div>
+            <div style="font-size:11px; color:var(--text-dim);">
+              ${Object.entries(sc.level_distribution || {}).map(([k,v]) => `${k}:${v}`).join(' / ')}
+            </div>
+          ` : ''}
+        </div>
+
+        <div style="padding:10px; background:white; border-radius:6px;">
+          <div style="font-size:11px; color:var(--text-soft); text-transform:uppercase;">🎯 SELECTION</div>
+          <div style="font-size:14px; font-weight:600; color:${d.selection_status==='success'?'var(--success)':'var(--error)'};">
+            ${esc(d.selection_status || '-')}
+          </div>
+          ${sel.candidates_saved ? `
+            <div style="font-size:12px; color:var(--text-soft);">${sel.candidates_saved.length} 候选</div>
+          ` : ''}
+        </div>
+
+        ${hasOrchestrate ? `
+          <div style="padding:10px; background:white; border-radius:6px;">
+            <div style="font-size:11px; color:var(--text-soft); text-transform:uppercase;">⚙️ ORCHESTRATE</div>
+            <div style="font-size:14px; font-weight:600; color:${d.orchestrate_status==='success'?'var(--success)':'var(--error)'};">
+              ${esc(d.orchestrate_status || '-')}
+            </div>
+            <div style="font-size:12px; color:var(--text-soft);">
+              📦 ${orc.ready_for_review_count || 0} / ${orc.candidates_processed || 0} 就绪
+            </div>
+          </div>
+        ` : ''}
+      </div>
+
+      ${hasOrchestrate && orc.details ? `
+        <div style="margin-top:12px;">
+          <strong style="font-size:13px;">Orchestrate 明细:</strong>
+          <table class="suppliers" style="margin-top:4px;">
+            <tbody>
+              ${orc.details.map(d_ => `
+                <tr style="cursor:pointer;" onclick="selectCandidate('${esc(d_.candidate_id)}')">
+                  <td><code style="font-size:11px;">${esc(d_.candidate_id)}</code></td>
+                  <td>
+                    <span class="status-badge status-${esc(d_.final_state || 'unknown')}">${esc(d_.final_state || '?')}</span>
+                    ${d_.steps_taken ? `<span style="margin-left:4px; color:var(--text-soft); font-size:11px;">${d_.steps_taken} 步</span>` : ''}
+                  </td>
+                  <td style="font-size:11px; color:var(--text-soft);">${esc(d_.error || d_.current_stage || '')}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      ` : ''}
+
+      ${sel.picks_summary && sel.picks_summary.length ? `
+        <div style="margin-top:12px;">
+          <strong style="font-size:13px;">本次选品:</strong>
+          <table class="suppliers" style="margin-top:4px;">
+            <tbody>
+              ${sel.picks_summary.map(p => `
+                <tr style="cursor:pointer;" onclick="selectCandidate('${esc(p.candidate_id)}')">
+                  <td><code style="font-size:11px;">${esc(p.candidate_id)}</code></td>
+                  <td><strong>${esc(p.cn_title || '?')}</strong></td>
+                  <td><span class="status-badge" style="background:var(--primary-soft); color:var(--primary);">${esc(p.level || '?')} ${p.score || 0}</span></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+          ${sel.summary ? `<div style="margin-top:8px; padding:8px; background:white; border-radius:4px; font-size:12px; color:var(--text-soft);">${esc(sel.summary)}</div>` : ''}
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+
+async function viewPipelineHistory() {
+  const el = $('pipelineResult');
+  if (!el) return;
+  el.innerHTML = `<div class="loading"><span class="spinner"></span>加载历史…</div>`;
+  try {
+    const r = await api('/api/ops/pipeline-runs?limit=20');
+    const runs = r.data || [];
+    if (runs.length === 0) {
+      el.innerHTML = `<div style="color:var(--text-soft);">暂无历史。点上方"🤖 跑今日流水线"</div>`;
+      return;
+    }
+    el.innerHTML = `
+      <div style="padding:8px; background:var(--bg); border-radius:6px;">
+        <table class="suppliers">
+          <thead><tr><th>Run ID</th><th>状态</th><th>触发</th><th>耗时</th><th>I/S/L</th><th>开始</th></tr></thead>
+          <tbody>
+            ${runs.map(r => `
+              <tr style="cursor:pointer;" onclick="viewPipelineRun('${esc(r.run_id)}')">
+                <td><code style="font-size:11px;">${esc(r.run_id)}</code></td>
+                <td><span class="status-badge" style="background:${r.status==='success'?'var(--success-soft)':r.status==='failed'?'var(--error-soft)':'var(--warn-soft)'}; color:${r.status==='success'?'#047857':r.status==='failed'?'#b91c1c':'#92400e'};">${esc(r.status)}</span></td>
+                <td style="color:var(--text-soft); font-size:12px;">${esc(r.triggered_by || '-')}</td>
+                <td style="font-size:12px;">${r.duration_seconds ? r.duration_seconds + 's' : '-'}</td>
+                <td style="font-size:11px; font-family:monospace;">
+                  ${(r.import_status || '?')[0]}/${(r.score_status || '?')[0]}/${(r.selection_status || '?')[0]}
+                </td>
+                <td style="font-size:11px; color:var(--text-soft);">${esc(r.started_at || r.created_at)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  } catch (e) {
+    el.innerHTML = `<div style="color:var(--error)">异常: ${esc(e.message)}</div>`;
+  }
+}
+
+async function viewPipelineRun(runId) {
+  try {
+    const r = await api(`/api/ops/pipeline-runs/${runId}`);
+    renderPipelineResult(r.data);
+  } catch (e) { toast(`查询失败: ${e.message}`, 'error'); }
+}
+
+async function showCategoryScore(catId) {
+  try {
+    const r = await api(`/api/analysis/score-explain/${encodeURIComponent(catId)}`);
+    const s = r.data.score || {};
+    const m = r.data.raw_metric || {};
+    const cat = r.data.category || {};
+    const tags = Array.isArray(s.tags) ? s.tags : [];
+    const reason = s.reason || {};
+    alert(
+      `【${cat.cn_title || catId}】 ${s.opportunity_level} (${s.opportunity_score} 分)\n` +
+      `路径: ${cat.path_cn || '?'}\n\n` +
+      `子分数拆解（每项 0-100）:\n` +
+      `  增长分:   ${s.growth_score}     ${reason.growth || ''}\n` +
+      `  竞争分:   ${s.competition_score}  ${reason.competition || ''}\n` +
+      `  利润分:   ${s.profit_score}     ${reason.profit || ''}\n` +
+      `  物流分:   ${s.logistics_score}  ${reason.logistics || ''}\n` +
+      `  风险分:   ${s.risk_score}      ${reason.risk || ''} (会扣分)\n\n` +
+      `标签: ${tags.join(' · ') || '无'}\n\n` +
+      `综合分公式: 增长×0.3 + 竞争×0.25 + 利润×0.2 + 物流×0.15 - 风险×0.1\n` +
+      `          = ${s.opportunity_score}`
+    );
+  } catch (e) { toast(`查询失败: ${e.message}`, 'error'); }
+}
+
+// ─────────── 任务监控（独立页面）───────────
+let _jobsRefreshTimer = null;
+async function showJobs() {
+  state.selectedId = null;
+  _clearAllTimers();   // 先清所有轮询，再起本栏自己的
+  renderCandList();
+  $('main').innerHTML = `<div class="loading"><span class="spinner"></span>加载任务列表…</div>`;
+  await loadAndRenderJobs();
+  // 持续刷新
+  _jobsRefreshTimer = setInterval(loadAndRenderJobs, 5000);
+}
+
+async function loadAndRenderJobs() {
+  try {
+    const r = await api('/api/orchestrator/jobs?limit=50');
+    renderJobs(r.data || []);
+  } catch (e) {
+    $('main').innerHTML = `<div class="empty-hint" style="color:var(--error)">加载失败: ${esc(e.message)}</div>`;
+    if (_jobsRefreshTimer) { clearInterval(_jobsRefreshTimer); _jobsRefreshTimer = null; }
+  }
+}
+
+function renderJobs(jobs) {
+  const groups = { running: [], queued: [], success: [], failed: [], cancelled: [] };
+  jobs.forEach(j => { (groups[j.status] || groups.success).push(j); });
+
+  const card = (title, color, list, showProgress = false) => `
+    <div class="card" ${color ? `style="border-left:4px solid ${color};"` : ''}>
+      <h3>${title}（${list.length}）</h3>
+      ${list.length === 0 ? `<div style="color:var(--text-soft);">无</div>` :
+        `<table class="suppliers">
+          <thead><tr>
+            <th>Job ID</th><th>候选</th>${showProgress ? '<th>进度</th>' : ''}
+            <th>步骤</th><th>开始</th><th>动作</th>
+          </tr></thead>
+          <tbody>
+            ${list.map(j => `
+              <tr>
+                <td><code style="font-size:11px;">${esc(j.job_id)}</code></td>
+                <td style="cursor:pointer;" onclick="selectCandidate('${esc(j.candidate_id)}')">${esc(j.candidate_id)}</td>
+                ${showProgress ? `<td>
+                  <div style="height:6px; width:80px; background:var(--border-soft); border-radius:3px; overflow:hidden;">
+                    <div style="height:100%; width:${j.progress_pct}%; background:var(--primary);"></div>
+                  </div>
+                  <div style="font-size:11px; color:var(--text-soft);">${j.progress_pct}%</div>
+                </td>` : ''}
+                <td style="font-size:12px;">${esc(j.current_step || '-')}</td>
+                <td style="font-size:11px; color:var(--text-soft);">${esc(j.started_at || j.created_at)}</td>
+                <td>
+                  ${j.status === 'running' || j.status === 'queued' ? `
+                    <button class="btn" style="padding:2px 8px; font-size:11px;"
+                            onclick="cancelJob('${esc(j.job_id)}')">取消</button>` : ''}
+                  ${j.error_message ? `<button class="btn" style="padding:2px 8px; font-size:11px; color:var(--error);"
+                            onclick="alert(${JSON.stringify(j.error_message).replace(/'/g, '&#39;')})">看错误</button>` : ''}
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>`
+      }
+    </div>
+  `;
+
+  $('main').innerHTML = `
+    <div class="cand-head">
+      <div class="title-row">
+        <h2>⚙️ 任务监控</h2>
+        <span style="margin-left:auto; color:var(--text-soft); font-size:12px;">每 5s 自动刷新（${jobs.length} 个任务）</span>
+      </div>
+    </div>
+    ${card('🟡 正在运行', 'var(--warn)', groups.running, true)}
+    ${card('⏳ 排队中', null, groups.queued, true)}
+    ${card('✅ 成功', 'var(--success)', groups.success.slice(0, 10))}
+    ${groups.failed.length > 0 ? card('❌ 失败', 'var(--error)', groups.failed) : ''}
+    ${groups.cancelled.length > 0 ? card('🚫 已取消', null, groups.cancelled) : ''}
+  `;
+}
+
+// ─────────── 多日趋势 ───────────
+let _trendsDaysFilter = 14;
+async function showTrends(days) {
+  if (days) _trendsDaysFilter = days;
+  state.selectedId = null;
+  _clearAllTimers();
+  renderCandList();
+  $('main').innerHTML = `<div class="loading"><span class="spinner"></span>加载趋势数据…</div>`;
+  try {
+    // 并发拉三个端点
+    const [trends, flow, llm] = await Promise.all([
+      api(`/api/dashboard/trends?days=${_trendsDaysFilter}&top_n=8`),
+      api(`/api/dashboard/state-flow`),
+      api(`/api/dashboard/llm-usage?days=${_trendsDaysFilter}`),
+    ]);
+    renderTrends(trends.data, flow.data, llm.data);
+  } catch (e) {
+    $('main').innerHTML = `<div class="empty-hint" style="color:var(--error)">加载失败: ${esc(e.message)}</div>`;
+  }
+}
+
+function renderTrends(d, flow, llm) {
+  const market = d.daily_market_summary || [];
+  const topCats = d.top_categories_trend || [];
+  const runs = d.pipeline_runs || [];
+  const candDaily = d.candidate_creation || [];
+  const agentDaily = d.agent_calls || [];
+
+  // 把 agent_calls 按 day 聚合，再按 type 分布
+  const agentByDay = {};
+  agentDaily.forEach(r => {
+    if (!agentByDay[r.day]) agentByDay[r.day] = { total: 0, by_type: {} };
+    agentByDay[r.day].total += r.calls;
+    agentByDay[r.day].by_type[r.report_type] = r.calls;
+  });
+
+  $('main').innerHTML = `
+    <div class="cand-head">
+      <div class="title-row">
+        <h2>📈 多日趋势分析</h2>
+        <span style="margin-left:auto; display:flex; gap:4px;">
+          <button class="btn ${_trendsDaysFilter===7?'primary':''}" onclick="showTrends(7)">7 天</button>
+          <button class="btn ${_trendsDaysFilter===14?'primary':''}" onclick="showTrends(14)">14 天</button>
+          <button class="btn ${_trendsDaysFilter===30?'primary':''}" onclick="showTrends(30)">30 天</button>
+          <button class="btn ${_trendsDaysFilter===90?'primary':''}" onclick="showTrends(90)">90 天</button>
+        </span>
+      </div>
+      <div style="color:var(--text-soft); font-size:13px;">
+        ${market.length === 0 ? '⚠️ 暂无市场数据' :
+          market.length === 1 ? `⚠️ 目前只有 1 天数据（${d.latest_snapshot}）。每天导入新 CSV 后趋势会自然丰富` :
+          `共 ${market.length} 个数据日 · 最新 ${d.latest_snapshot}`}
+      </div>
+    </div>
+
+    ${flow ? renderStateFlowDiagram(flow) : ''}
+
+    ${llm ? renderLLMUsageCard(llm) : ''}
+
+    <div class="card">
+      <h3>📊 市场宏观趋势（每天 1 个点）</h3>
+      ${renderMarketChart(market)}
+    </div>
+
+    <div class="card">
+      <h3>🏆 Top 类目销售额趋势</h3>
+      ${topCats.length === 0 ? '<div style="color:var(--text-soft);">无数据</div>' :
+        renderTopCatsChart(topCats)}
+    </div>
+
+    <div class="card">
+      <h3>🎯 候选商品产出（每天）</h3>
+      ${renderCandDailyChart(candDaily)}
+    </div>
+
+    <div class="card">
+      <h3>🤖 LLM 调用统计（每天）</h3>
+      ${renderAgentDailyChart(agentByDay)}
+    </div>
+
+    <div class="card">
+      <h3>⚙️ 流水线执行历史（${runs.length}）</h3>
+      ${runs.length === 0 ? '<div style="color:var(--text-soft);">无执行历史</div>' :
+        `<table class="suppliers">
+          <thead><tr><th>Run ID</th><th>触发</th><th>状态</th><th>耗时</th><th>I/S/L/O</th><th>开始</th></tr></thead>
+          <tbody>
+            ${runs.slice(0, 20).map(r => `
+              <tr>
+                <td><code style="font-size:11px;">${esc(r.run_id)}</code></td>
+                <td>${esc(r.triggered_by || '-')}</td>
+                <td><span class="status-badge" style="background:${r.status==='success'?'var(--success-soft)':r.status==='failed'?'var(--error-soft)':'var(--warn-soft)'}; color:${r.status==='success'?'#047857':r.status==='failed'?'#b91c1c':'#92400e'};">${esc(r.status)}</span></td>
+                <td style="font-size:12px;">${r.duration_seconds ? r.duration_seconds + 's' : '-'}</td>
+                <td style="font-family:monospace; font-size:11px;">
+                  ${(r.import_status || '?')[0]}/${(r.score_status || '?')[0]}/${(r.selection_status || '?')[0]}/${(r.orchestrate_status || '?')[0]}
+                </td>
+                <td style="font-size:11px; color:var(--text-soft);">${esc(r.started_at || '-')}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>`
+      }
+    </div>
+  `;
+}
+
+// ─────────── N: 状态机流转图 ───────────
+function renderStateFlowDiagram(flow) {
+  const counts = flow.state_counts || {};
+  const terminals = new Set(flow.terminal_states || []);
+  const transitions = flow.transitions || {};
+
+  // 5 列布局：
+  //   col 1: SELECTED / DISCOVERED
+  //   col 2: SOURCING → SOURCE_FOUND
+  //   col 3: PROFIT_CHECKING / PROFIT_PASS / PROFIT_FAIL
+  //   col 4: LISTING_PREPARING
+  //   col 5: READY_FOR_REVIEW (终态绿)
+  const columns = [
+    { title: '入口', states: ['DISCOVERED', 'SELECTED'] },
+    { title: '找货源', states: ['SOURCING', 'SOURCE_FOUND'] },
+    { title: '利润核算', states: ['PROFIT_CHECKING', 'PROFIT_PASS', 'PROFIT_FAIL'] },
+    { title: '上架准备', states: ['LISTING_PREPARING'] },
+    { title: '终态', states: ['READY_FOR_REVIEW', 'REJECTED', 'LISTED'] },
+  ];
+
+  const stateBox = (s) => {
+    const n = counts[s] || 0;
+    const isTerminal = terminals.has(s);
+    const color =
+      s === 'READY_FOR_REVIEW' || s === 'LISTED' ? 'var(--success-soft)' :
+      s === 'REJECTED' || s === 'PROFIT_FAIL' ? 'var(--error-soft)' :
+      s === 'SOURCING' || s === 'LISTING_PREPARING' || s === 'PROFIT_CHECKING' ? 'var(--warn-soft)' :
+      'var(--primary-soft)';
+    const textColor =
+      s === 'READY_FOR_REVIEW' || s === 'LISTED' ? '#047857' :
+      s === 'REJECTED' || s === 'PROFIT_FAIL' ? '#b91c1c' :
+      s === 'SOURCING' || s === 'LISTING_PREPARING' || s === 'PROFIT_CHECKING' ? '#92400e' :
+      'var(--primary)';
+
+    return `
+      <div style="padding:10px 12px; background:${color}; color:${textColor};
+                  border-radius:8px; margin-bottom:6px; ${isTerminal ? 'border:2px solid currentColor;' : ''}
+                  text-align:center; min-height:50px; display:flex; flex-direction:column; justify-content:center;">
+        <div style="font-size:12px; font-weight:500;">${esc(s)}</div>
+        <div style="font-size:20px; font-weight:700;">${n}</div>
+      </div>
+    `;
+  };
+
+  return `
+    <div class="card">
+      <h3>🔄 候选状态机流转</h3>
+
+      <div style="display:flex; gap:12px; align-items:center; margin-bottom:14px;">
+        <div style="flex:1;">
+          <div style="font-size:11px; color:var(--text-soft); text-transform:uppercase;">总候选</div>
+          <div style="font-size:24px; font-weight:600;">${Object.values(counts).reduce((a,b)=>a+b, 0)}</div>
+        </div>
+        <div style="flex:1;">
+          <div style="font-size:11px; color:var(--text-soft); text-transform:uppercase;">Sourcing 成功率</div>
+          <div style="font-size:24px; font-weight:600; color:${flow.sourcing_success_rate >= 80 ? 'var(--success)' : flow.sourcing_success_rate >= 50 ? 'var(--warn)' : 'var(--error)'};">${flow.sourcing_success_rate}%</div>
+        </div>
+        <div style="flex:1;">
+          <div style="font-size:11px; color:var(--text-soft); text-transform:uppercase;">平均 orchestrate 耗时</div>
+          <div style="font-size:24px; font-weight:600;">${flow.avg_orchestrator_seconds}s</div>
+          <div style="font-size:11px; color:var(--text-dim);">基于 ${flow.completed_orchestrator_runs} 次成功执行</div>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns: repeat(5, 1fr); gap:8px;">
+        ${columns.map(col => `
+          <div>
+            <div style="font-size:11px; color:var(--text-soft); text-align:center; margin-bottom:4px; text-transform:uppercase;">${col.title}</div>
+            ${col.states.map(stateBox).join('')}
+          </div>
+        `).join('')}
+      </div>
+
+      <div style="margin-top:14px; font-size:12px; color:var(--text-soft);">
+        💡 候选从左到右流转。橙色 = 进行中, 绿色 = 完成/通过, 红色 = 失败/拒绝, 蓝色 = 等待
+      </div>
+    </div>
+  `;
+}
+
+// ─────────── O: LLM 用量卡片 ───────────
+function renderLLMUsageCard(llm) {
+  const byType = llm.by_agent_type || [];
+  const byDay = llm.by_day || [];
+  const costs = llm.cost_estimates || {};
+  const failures = llm.recent_failures || [];
+
+  return `
+    <div class="card">
+      <h3>💰 LLM 用量 & 成本估算（最近 ${llm.days} 天）</h3>
+
+      <div style="display:grid; grid-template-columns: repeat(4, 1fr); gap:10px; margin-bottom:14px;">
+        <div class="profit-tile">
+          <div class="v">${llm.recent_calls}</div>
+          <div class="l">调用次数</div>
+        </div>
+        <div class="profit-tile">
+          <div class="v">${(llm.recent_tokens / 1000).toFixed(1)}K</div>
+          <div class="l">总 token</div>
+        </div>
+        <div class="profit-tile green">
+          <div class="v">${llm.total_success}</div>
+          <div class="l">历史成功</div>
+        </div>
+        <div class="profit-tile">
+          <div class="v">${llm.total_calls > 0 ? Math.round(llm.total_success / llm.total_calls * 100) : 0}%</div>
+          <div class="l">历史成功率</div>
+        </div>
+      </div>
+
+      ${byType.length > 0 ? `
+        <h4 style="margin-top:14px; color:var(--text-soft);">按 Agent 类型分布</h4>
+        <table class="suppliers" style="font-size:12px;">
+          <thead><tr><th>Agent</th><th>调用</th><th>成功</th><th>Token</th><th>平均 token/次</th></tr></thead>
+          <tbody>
+            ${byType.map(t => `
+              <tr>
+                <td><code>${esc(t.report_type)}</code></td>
+                <td>${t.calls}</td>
+                <td style="color:${t.success === t.calls ? 'var(--success)' : t.success / t.calls > 0.8 ? 'var(--warn)' : 'var(--error)'};">${t.success} (${t.calls > 0 ? Math.round(t.success / t.calls * 100) : 0}%)</td>
+                <td>${(t.tokens || 0).toLocaleString()}</td>
+                <td style="color:var(--text-soft);">${Math.round(t.avg_tokens || 0)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      ` : ''}
+
+      <h4 style="margin-top:14px; color:var(--text-soft);">💸 成本估算（按当前用量换不同 API）</h4>
+      <table class="suppliers" style="font-size:12px;">
+        <tbody>
+          ${Object.entries(costs).map(([provider, cost]) => `
+            <tr>
+              <td>${esc(provider)}</td>
+              <td style="text-align:right; font-weight:600; color:${cost === '免费' ? 'var(--success)' : 'var(--text)'};">
+                ${esc(cost)}
+              </td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+      <div style="margin-top:6px; color:var(--text-soft); font-size:11px;">${esc(llm.note || '')}</div>
+
+      ${failures.length > 0 ? `
+        <h4 style="margin-top:14px; color:var(--error);">⚠️ 最近 ${failures.length} 个失败案例</h4>
+        ${failures.slice(0, 5).map(f => `
+          <div style="padding:6px; background:var(--error-soft); border-radius:4px; margin-bottom:4px; font-size:12px;">
+            <code style="color:var(--error);">${esc(f.report_type)}</code>
+            <span style="color:var(--text-soft); margin-left:8px;">${esc(f.created_at)}</span>
+            <div style="margin-top:2px; color:var(--text-soft);">${esc((f.error_message || '').slice(0, 150))}</div>
+          </div>
+        `).join('')}
+      ` : ''}
+    </div>
+  `;
+}
+
+// ─── SVG 折线图（无依赖） ───
+function renderLineChart(points, xKey, yKey, options = {}) {
+  if (!points || points.length === 0) {
+    return '<div style="color:var(--text-soft); padding:20px; text-align:center;">无数据</div>';
+  }
+  const W = options.width || 600;
+  const H = options.height || 180;
+  const PAD = 40;
+  const innerW = W - PAD * 2;
+  const innerH = H - PAD * 2;
+
+  const yVals = points.map(p => Number(p[yKey]) || 0);
+  const yMin = Math.min(0, ...yVals);
+  const yMax = Math.max(...yVals, 1);
+  const ySpan = yMax - yMin || 1;
+
+  // 单点特殊处理
+  const isSingle = points.length === 1;
+  const xStep = isSingle ? 0 : innerW / (points.length - 1);
+
+  const coords = points.map((p, i) => ({
+    x: isSingle ? PAD + innerW / 2 : PAD + i * xStep,
+    y: PAD + innerH - ((Number(p[yKey]) || 0) - yMin) / ySpan * innerH,
+    label: String(p[xKey] || '').slice(-5),
+    value: Number(p[yKey]) || 0,
+  }));
+
+  const path = coords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(' ');
+  const color = options.color || '#2563eb';
+  const fmt = options.format || (v => v.toLocaleString());
+
+  return `
+    <svg width="100%" viewBox="0 0 ${W} ${H}" style="max-width:100%;">
+      <!-- 网格 -->
+      <line x1="${PAD}" y1="${PAD}" x2="${PAD}" y2="${H-PAD}" stroke="#e5e7eb" />
+      <line x1="${PAD}" y1="${H-PAD}" x2="${W-PAD}" y2="${H-PAD}" stroke="#e5e7eb" />
+
+      <!-- Y 轴标签 -->
+      <text x="${PAD-6}" y="${PAD+4}" font-size="10" fill="#6b7280" text-anchor="end">${fmt(yMax)}</text>
+      <text x="${PAD-6}" y="${H-PAD+4}" font-size="10" fill="#6b7280" text-anchor="end">${fmt(yMin)}</text>
+
+      <!-- 路径 -->
+      <path d="${path}" fill="none" stroke="${color}" stroke-width="2" />
+
+      <!-- 数据点 -->
+      ${coords.map(c => `
+        <circle cx="${c.x}" cy="${c.y}" r="3" fill="${color}">
+          <title>${c.label}: ${fmt(c.value)}</title>
+        </circle>
+      `).join('')}
+
+      <!-- X 轴标签 -->
+      ${coords.map((c, i) => (i === 0 || i === coords.length-1 || i === Math.floor(coords.length/2)) ? `
+        <text x="${c.x}" y="${H-PAD+14}" font-size="10" fill="#6b7280" text-anchor="middle">${c.label}</text>
+      ` : '').join('')}
+    </svg>
+  `;
+}
+
+function renderMarketChart(market) {
+  if (market.length === 0) {
+    return `<div style="color:var(--text-soft); padding:20px;">无市场数据。先 <code>python import_seerfar.py</code></div>`;
+  }
+  return `
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:16px;">
+      <div>
+        <div style="font-weight:600; margin-bottom:4px;">总销售额 (₽)</div>
+        ${renderLineChart(market, 'snapshot_date', 'total_revenue', {color:'#2563eb', format: v => (v/1e9).toFixed(1) + 'B'})}
+      </div>
+      <div>
+        <div style="font-weight:600; margin-bottom:4px;">平均增长率 (%)</div>
+        ${renderLineChart(market, 'snapshot_date', 'avg_growth', {color:'#10b981', format: v => (v*100).toFixed(0) + '%'})}
+      </div>
+      <div>
+        <div style="font-weight:600; margin-bottom:4px;">高增长类目数</div>
+        ${renderLineChart(market, 'snapshot_date', 'high_growth_count', {color:'#f59e0b'})}
+      </div>
+      <div>
+        <div style="font-weight:600; margin-bottom:4px;">跨境友好类目数</div>
+        ${renderLineChart(market, 'snapshot_date', 'cross_friendly_count', {color:'#8b5cf6'})}
+      </div>
+    </div>
+  `;
+}
+
+function renderTopCatsChart(topCats) {
+  // 用堆叠/分组表格展示更直观，因为太多线会看不清
+  if (topCats.length === 0) return '<div style="color:var(--text-soft);">无</div>';
+
+  // 取所有日期 union
+  const allDays = [...new Set(topCats.flatMap(c => c.points.map(p => p.snapshot_date)))].sort();
+  if (allDays.length === 0) return '<div style="color:var(--text-soft);">无</div>';
+
+  return `
+    <table class="suppliers" style="font-size:12px;">
+      <thead>
+        <tr>
+          <th>类目</th>
+          ${allDays.map(d => `<th style="text-align:right;">${d.slice(-5)}</th>`).join('')}
+          <th style="text-align:right;">变化</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${topCats.map(cat => {
+          const dayMap = {};
+          cat.points.forEach(p => { dayMap[p.snapshot_date] = p.revenue; });
+          const first = cat.points[0]?.revenue || 0;
+          const last = cat.points[cat.points.length-1]?.revenue || first;
+          const change = first > 0 ? (last - first) / first : 0;
+          return `
+            <tr>
+              <td><strong>${esc(cat.category_name)}</strong></td>
+              ${allDays.map(d => `<td style="text-align:right;">${dayMap[d] ? (dayMap[d]/1e6).toFixed(1) + 'M' : '-'}</td>`).join('')}
+              <td style="text-align:right; color:${change>=0?'var(--success)':'var(--error)'}; font-weight:600;">
+                ${change>=0?'+':''}${(change*100).toFixed(0)}%
+              </td>
+            </tr>
+          `;
+        }).join('')}
+      </tbody>
+    </table>
+    <div style="color:var(--text-soft); font-size:11px; margin-top:6px;">单位：M = 百万卢布</div>
+  `;
+}
+
+function renderCandDailyChart(cands) {
+  if (cands.length === 0) {
+    return `<div style="color:var(--text-soft);">无候选创建记录</div>`;
+  }
+  return `
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:16px;">
+      <div>
+        <div style="font-weight:600; margin-bottom:4px;">每日候选总数</div>
+        ${renderLineChart(cands, 'day', 'total', {color:'#2563eb'})}
+      </div>
+      <div>
+        <div style="font-weight:600; margin-bottom:4px;">每日 READY_FOR_REVIEW 数</div>
+        ${renderLineChart(cands, 'day', 'ready', {color:'#10b981'})}
+      </div>
+    </div>
+    <table class="suppliers" style="margin-top:12px; font-size:12px;">
+      <thead><tr><th>日期</th><th>总数</th><th>就绪</th><th>利润失败</th><th>拒绝</th><th>成功率</th></tr></thead>
+      <tbody>
+        ${cands.map(c => `
+          <tr>
+            <td>${esc(c.day)}</td>
+            <td><strong>${c.total}</strong></td>
+            <td style="color:var(--success);">${c.ready || 0}</td>
+            <td style="color:var(--warn);">${c.profit_fail || 0}</td>
+            <td style="color:var(--error);">${c.rejected || 0}</td>
+            <td>${c.total ? ((c.ready || 0) / c.total * 100).toFixed(0) + '%' : '-'}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+function renderAgentDailyChart(agentByDay) {
+  const days = Object.keys(agentByDay).sort();
+  if (days.length === 0) {
+    return `<div style="color:var(--text-soft);">无 Agent 调用记录</div>`;
+  }
+
+  // 找所有 report_type
+  const allTypes = [...new Set(days.flatMap(d => Object.keys(agentByDay[d].by_type)))];
+
+  // line chart 数据
+  const totalLineData = days.map(d => ({day: d, total: agentByDay[d].total}));
+
+  return `
+    <div style="margin-bottom:12px;">
+      ${renderLineChart(totalLineData, 'day', 'total', {color:'#8b5cf6'})}
+    </div>
+    <table class="suppliers" style="font-size:12px;">
+      <thead>
+        <tr><th>日期</th>${allTypes.map(t => `<th>${esc(t)}</th>`).join('')}<th>总计</th></tr>
+      </thead>
+      <tbody>
+        ${days.map(d => `
+          <tr>
+            <td>${esc(d)}</td>
+            ${allTypes.map(t => `<td>${agentByDay[d].by_type[t] || '-'}</td>`).join('')}
+            <td><strong>${agentByDay[d].total}</strong></td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+async function cancelJob(jobId) {
+  if (!confirm(`取消任务 ${jobId}？后台正在运行的工作不会真停（FastAPI BG 限制），但状态会标为 cancelled。`)) return;
+  try {
+    await api(`/api/orchestrator/jobs/${jobId}/cancel`, { method: 'POST' });
+    toast('已标记取消', 'success');
+    loadAndRenderJobs();
+  } catch (e) { toast(`失败: ${e.message}`, 'error'); }
+}
+
+// ─────────── 市场总览 ───────────
+async function showOverview() {
+  state.selectedId = null;
+  _clearAllTimers();
+  renderCandList();
+  $('main').innerHTML = `<div class="loading"><span class="spinner"></span>加载市场总览…</div>`;
+  try {
+    const r = await api('/api/dashboard/overview?platform=OZON');
+    if (!r.data || r.data.data_status === 'empty') {
+      $('main').innerHTML = `<div class="empty-hint">
+        <h3>暂无 category_daily 数据</h3>
+        <p>请先跑 <code>python import_seerfar.py</code> 导入 Seerfar CSV</p>
+      </div>`;
+      return;
+    }
+    renderMarketOverview(r.data);
+  } catch (e) {
+    $('main').innerHTML = `<div class="empty-hint" style="color:var(--error)">加载失败: ${esc(e.message)}</div>`;
+  }
+}
+
+function renderMarketOverview(d) {
+  const k = d.kpis || {};
+  const ms = d.market_status || {};
+  const b = d.boards || {};
+  const cs = d.candidates_summary || {};
+
+  const tile = (label, value, sub='') => `
+    <div class="profit-tile">
+      <div class="v">${value}</div>
+      <div class="l">${label}${sub ? ` <span style="color:var(--text-dim)">· ${sub}</span>` : ''}</div>
+    </div>
+  `;
+
+  const boardCard = (title, icon, rows, kpiCols) => `
+    <div class="card">
+      <h3>${icon} ${title}（${rows.length}）</h3>
+      <table class="suppliers">
+        <thead><tr>
+          <th>类目</th>
+          ${kpiCols.map(c => `<th>${c.label}</th>`).join('')}
+        </tr></thead>
+        <tbody>
+          ${rows.length === 0 ? `<tr><td colspan="${kpiCols.length+1}" style="color:var(--text-soft); text-align:center; padding:20px;">暂无数据</td></tr>` :
+            rows.map(r => `
+              <tr style="cursor:pointer;" onclick="diagnoseCategory('${esc(r.category_id || '')}')" title="点击查看 AI 诊断">
+                <td>
+                  <div style="font-weight:500">${esc(r.category_name || '?')}</div>
+                  <div style="color:var(--text-soft); font-size:11px;">${esc(r.category_id || '')}</div>
+                </td>
+                ${kpiCols.map(c => `<td>${c.fmt(r)}</td>`).join('')}
+              </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  $('main').innerHTML = `
+    <div class="cand-head">
+      <div class="title-row">
+        <h2>🇷🇺 OZON 市场总览</h2>
+        <span class="status-badge" style="background:var(--primary-soft); color:var(--primary);">${esc(d.snapshot_date)}</span>
+        <span style="color:var(--text-soft); font-size:13px; margin-left:auto;">
+          市场温度: <strong>${esc(ms.temperature || '?')}</strong> · ${esc(ms.summary || '')}
+        </span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>📊 核心 KPI</h3>
+      <div class="profit-hero" style="grid-template-columns: repeat(4, 1fr); gap:12px;">
+        ${tile('类目总数', k.total_categories || 0)}
+        ${tile('增长类目', k.positive_growth_count || 0, `/ ${k.total_categories}`)}
+        ${tile('高机会', k.high_opportunity_count || 0)}
+        ${tile('高风险', k.high_risk_count || 0)}
+      </div>
+      <div class="profit-hero" style="grid-template-columns: repeat(4, 1fr); gap:12px; margin-top:12px;">
+        ${tile('跨境友好', k.cross_friendly_count || 0, '跨境份额≥10%')}
+        ${tile('平均增长', `${ms.avg_growth_pct || 0}%`)}
+        ${tile('平均退货', `${k.avg_return_rate || 0}%`)}
+        ${tile('跨境占比', `${k.avg_cross_border || 0}%`)}
+      </div>
+      <div style="margin-top:14px; color:var(--text-soft); font-size:12px;">
+        类目树: L1=${k.l1_count} · L2=${k.l2_count} · L3=${k.l3_count}
+        · 候选总数: ${Object.values(cs).reduce((a,b)=>a+b,0)}
+        ${Object.entries(cs).map(([s,n]) => `<span class="status-badge status-${esc(s)}" style="margin-left:6px;">${esc(s)}: ${n}</span>`).join('')}
+      </div>
+    </div>
+
+    ${boardCard('机会榜', '🏆', b.opportunity || [], [
+      {label:'销售额', fmt: r => `${(r.revenue || 0).toLocaleString()}₽`},
+      {label:'增长',  fmt: r => `<span style="color:var(--success)">+${((r.revenue_growth_rate||0)*100).toFixed(0)}%</span>`},
+      {label:'跨境',  fmt: r => `${((r.cross_border_share||0)*100).toFixed(0)}%`},
+      {label:'退货',  fmt: r => `${((r.return_rate||0)*100).toFixed(0)}%`},
+      {label:'均价',  fmt: r => `${(r.avg_price||0).toFixed(0)}₽`},
+    ])}
+
+    ${boardCard('跨境友好榜', '🌐', b.cross_border || [], [
+      {label:'销售额', fmt: r => `${(r.revenue || 0).toLocaleString()}₽`},
+      {label:'跨境份额', fmt: r => `<span style="color:var(--primary)">${((r.cross_border_share||0)*100).toFixed(0)}%</span>`},
+      {label:'增长',  fmt: r => `${((r.revenue_growth_rate||0)*100).toFixed(0)}%`},
+      {label:'均价',  fmt: r => `${(r.avg_price||0).toFixed(0)}₽`},
+    ])}
+
+    ${boardCard('风险榜', '⚠️', b.risk || [], [
+      {label:'销售额', fmt: r => `${(r.revenue || 0).toLocaleString()}₽`},
+      {label:'退货',  fmt: r => `<span style="color:var(--error)">${((r.return_rate||0)*100).toFixed(0)}%</span>`},
+      {label:'增长',  fmt: r => `<span style="color:${(r.revenue_growth_rate||0)<0?'var(--error)':'var(--text)'}">${((r.revenue_growth_rate||0)*100).toFixed(0)}%</span>`},
+    ])}
+
+    ${boardCard('变化榜', '📈', b.change || [], [
+      {label:'销售额', fmt: r => `${(r.revenue || 0).toLocaleString()}₽`},
+      {label:'营收增长', fmt: r => `<span style="color:${(r.revenue_growth_rate||0)>=0?'var(--success)':'var(--error)'}">${(r.revenue_growth_rate||0)>=0?'+':''}${((r.revenue_growth_rate||0)*100).toFixed(0)}%</span>`},
+      {label:'销量增长', fmt: r => `${(r.sales_growth_rate||0)>=0?'+':''}${((r.sales_growth_rate||0)*100).toFixed(0)}%`},
+    ])}
+
+    <div class="card">
+      <h3>💡 想给某个类目跑 AI 诊断？</h3>
+      <div style="color:var(--text-soft);">点击榜单里的任意一行 → 自动调用 CategoryDiagnosis Agent</div>
+      <div style="margin-top:8px;">
+        <button class="btn primary" onclick="genMarketBrief()">📰 生成今日市场简报</button>
+      </div>
+      <div id="overviewBrief" style="margin-top:12px;"></div>
+    </div>
+  `;
+}
+
+// ─────────── 单类目诊断（点榜单触发） ───────────
+async function diagnoseCategory(catId) {
+  if (!catId) return;
+  toast(`诊断类目 ${catId} 中（约 30-60 秒）…`);
+  try {
+    const r = await api('/api/agents/category-diagnosis', {
+      method: 'POST',
+      body: JSON.stringify({platform: 'OZON', category_id: catId, use_cache: true}),
+    });
+    if (r.success) {
+      const d = r.data?.data || r.data;
+      toast(`✓ ${d?.conclusion || d?.opportunity_level || '诊断完成'}`, 'success');
+      // 弹个简易展示框
+      alert(`类目 ${catId}\n\n` +
+        `结论: ${d?.conclusion || '?'}\n` +
+        `机会等级: ${d?.opportunity_level || '?'}\n\n` +
+        `主要原因:\n${(d?.key_reasons || []).map(s=>'  - '+s).join('\n')}\n\n` +
+        `风险点:\n${(d?.risk_points || []).map(s=>'  - '+s).join('\n')}\n\n` +
+        `下一步:\n${(d?.next_actions || []).map(s=>'  - '+s).join('\n')}`
+      );
+    } else {
+      toast(`诊断失败: ${r.error}`, 'error');
+    }
+  } catch (e) {
+    toast(`错误: ${e.message}`, 'error');
+  }
+}
+
+// ─────────── 市场简报 ───────────
+async function genMarketBrief() {
+  const el = $('overviewBrief');
+  if (!el) return;
+  el.innerHTML = `<div class="loading"><span class="spinner"></span>生成简报中（约 30 秒）…</div>`;
+  try {
+    const r = await api('/api/agents/market-brief', {
+      method: 'POST',
+      body: JSON.stringify({platform: 'OZON', use_cache: true}),
+    });
+    if (!r.success) {
+      el.innerHTML = `<div style="color:var(--error)">简报生成失败: ${esc(r.error)}</div>`;
+      return;
+    }
+    const d = r.data?.data || r.data;
+    el.innerHTML = `
+      <div style="padding:16px; background:var(--bg); border-radius:8px;">
+        <div style="font-size:16px; font-weight:600; margin-bottom:8px;">${esc(d?.title || '今日市场简报')}</div>
+        <div style="line-height:1.7; margin-bottom:12px;">${esc(d?.market_summary || '')}</div>
+        ${d?.hot_categories?.length ? `
+          <div style="margin-bottom:10px;">
+            <strong style="color:var(--success);">🔥 机会类目：</strong>
+            ${d.hot_categories.map(c => `<div style="margin-left:16px;">• <strong>${esc(c.name)}</strong> — ${esc(c.reason)}</div>`).join('')}
+          </div>` : ''}
+        ${d?.risk_categories?.length ? `
+          <div style="margin-bottom:10px;">
+            <strong style="color:var(--error);">⚠️ 风险类目：</strong>
+            ${d.risk_categories.map(c => `<div style="margin-left:16px;">• <strong>${esc(c.name)}</strong> — ${esc(c.reason)}</div>`).join('')}
+          </div>` : ''}
+        ${d?.actions?.length ? `
+          <div>
+            <strong style="color:var(--primary);">📌 今日建议动作：</strong>
+            <ol style="margin:4px 0 0 24px;">${d.actions.map(a => `<li>${esc(a)}</li>`).join('')}</ol>
+          </div>` : ''}
+      </div>`;
+  } catch (e) {
+    el.innerHTML = `<div style="color:var(--error)">错误: ${esc(e.message)}</div>`;
+  }
+}
+
+// ─────────── 启动 ───────────
+window.addEventListener('DOMContentLoaded', () => {
+  checkHealth();
+  loadCandidates().then(() => {
+    // 默认显示市场总览
+    if (state.candidates.length === 0 || !state.selectedId) {
+      showOverview();
+    }
+  });
+});
+</script>
+</body>
+</html>
