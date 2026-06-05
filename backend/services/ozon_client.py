@@ -130,6 +130,57 @@ class OzonClient:
             return {"mode": "mock", "updated": len(stocks)}
         return self._post("/v2/products/stocks", {"stocks": stocks})
 
+    # ──────────────────────────────────────────────
+    # 类目 / 属性发现（上架前查必填字段；real 真查 Ozon，mock 给样例）
+    # ──────────────────────────────────────────────
+    def get_category_tree(self, language: str = "ZH_HANS") -> List[Dict[str, Any]]:
+        """类目+类型树。POST /v1/description-category/tree。返回 result 列表（嵌套）。"""
+        if self.mock:
+            return [{
+                "description_category_id": 17027949, "category_name": "儿童玩具(mock)",
+                "children": [{
+                    "description_category_id": 17028619, "category_name": "玩具车与方向盘(mock)",
+                    "children": [
+                        {"type_id": 91565, "type_name": "方向盘玩具(mock)", "children": []},
+                        {"type_id": 91566, "type_name": "儿童方向盘(mock)", "children": []},
+                    ],
+                }],
+            }]
+        raw = self._post("/v1/description-category/tree", {"language": language})
+        return raw.get("result") or []
+
+    def get_category_attributes(self, description_category_id: int, type_id: int,
+                                language: str = "ZH_HANS") -> List[Dict[str, Any]]:
+        """某 (类目, 类型) 的属性表。POST /v1/description-category/attribute。
+        每项含 id/name/is_required/is_collection/dictionary_id/type 等。"""
+        if self.mock:
+            return [
+                {"id": 85, "name": "品牌(mock)", "is_required": True, "is_collection": False, "dictionary_id": 28732849, "type": "String"},
+                {"id": 9048, "name": "商品名称(mock)", "is_required": True, "is_collection": False, "dictionary_id": 0, "type": "String"},
+                {"id": 10096, "name": "颜色(mock)", "is_required": True, "is_collection": True, "dictionary_id": 10000, "type": "String"},
+                {"id": 4191, "name": "卖点描述(mock)", "is_required": False, "is_collection": False, "dictionary_id": 0, "type": "String"},
+            ]
+        raw = self._post("/v1/description-category/attribute", {
+            "description_category_id": int(description_category_id),
+            "type_id": int(type_id), "language": language,
+        })
+        return raw.get("result") or []
+
+    def get_attribute_values(self, description_category_id: int, type_id: int, attribute_id: int,
+                             limit: int = 100, last_value_id: int = 0,
+                             language: str = "ZH_HANS") -> Dict[str, Any]:
+        """字典属性的合法取值。POST /v1/description-category/attribute/values。
+        返回 {"values": [{id, value}], "has_next": bool}。"""
+        if self.mock:
+            return {"values": [{"id": 1, "value": "示例值A(mock)"},
+                               {"id": 2, "value": "示例值B(mock)"}], "has_next": False}
+        raw = self._post("/v1/description-category/attribute/values", {
+            "description_category_id": int(description_category_id),
+            "type_id": int(type_id), "attribute_id": int(attribute_id),
+            "limit": limit, "last_value_id": last_value_id, "language": language,
+        })
+        return {"values": raw.get("result") or [], "has_next": bool(raw.get("has_next"))}
+
     def ping(self) -> bool:
         """轻量连通性检查。mock 恒 True；real 用 product/list 探一下。"""
         if self.mock:
