@@ -7,7 +7,7 @@
 
 ```
 project2/  — 俄罗斯 Ozon/WB 跨境电商：选品 → 找货源 → 算利润 → 俄语 listing → 履约 → 补货
-├─ 后端:  FastAPI 111 端点 / 27 表 / 10 Agent / 24 服务 / 421 测试   (~19.5k 行 Python)
+├─ 后端:  FastAPI <!--stat:endpoints-->111<!--/stat--> 端点 / <!--stat:tables-->27<!--/stat--> 表 / <!--stat:agents-->10<!--/stat--> Agent / <!--stat:services-->27<!--/stat--> 服务 / <!--stat:tests-->549<!--/stat--> 测试   (~<!--stat:py_kloc-->23.6<!--/stat-->k 行 Python)
 ├─ 前端:  4 个独立 HTML 看板（vanilla JS + Chart.js，无构建）
 ├─ 数据:  SQLite 主库 + 6 张 Seerfar CSV + 1.7 万条类目树
 └─ 基建:  Docker / K8s / Prometheus / Celery / Alembic / CI（配置齐全，未上线）
@@ -98,7 +98,7 @@ agents/
 └─ planner.py              225行  ⭐ Planner 决策大脑（把现有 agent 包成工具自主调度）
 ```
 
-### services/ — 14 个服务（~4,000 行，纯业务逻辑，可单测）
+### services/ — <!--stat:services-->27<!--/stat--> 个服务（~5,500 行，纯业务逻辑，可单测）
 ```
 services/
 │  ── 数据 / 评分 ──
@@ -113,6 +113,8 @@ services/
 ├─ daily_pipeline.py       353行  Import→Score→Selection→Orchestrate 串联
 ├─ notifier.py             183行  钉钉/邮件通知
 ├─ image_gen.py            ~150行  ⭐ 生图接口（mock 默认 / OpenAI 可选；listing 5 图 brief→图）
+├─ image_host.py           ~140行  ⭐ 图片公网托管（S3 兼容；图→公网 URL，Ozon 上架喂料口③）
+├─ video_gen.py            ~110行  ⭐ 图片→轮播视频（ffmpeg 幻灯片→R2，提 Ozon 卡片质量分）
 │  ── 反馈 / 记忆 / 决策 / 学习闭环 ──
 ├─ feedback_service.py     313行  预测 vs 实际对账 + 偏差归因分解（采购/退货/售价 vs 模型残差）
 ├─ scorer_calibrator.py    144行  评分权重校准提案（归因门控，只调模型残差那部分）
@@ -128,9 +130,11 @@ services/
 │  ── 履约 / 补货（下半场）──
 ├─ fulfillment_service.py  425行  订单/物流/库存 + 状态联动（Step 9）
 ├─ restock_advisor.py      199行  补货/淘汰决策 RESTOCK/HOLD/DISCONTINUE（Step 11）
-├─ ozon_client.py          ~150行  ⭐ Ozon Seller API 客户端（mock/real 归一化，Step 8）
-└─ ozon_publisher.py       ~200行  候选 listing → Ozon 上架编排 + 状态轮询（Step 8）
+├─ ozon_client.py          ~210行  ⭐ Ozon Seller API 客户端（import/info + 类目/属性发现，mock/real）
+├─ ozon_discovery.py       ~120行  ⭐ 上架必填字段发现（类目树搜索→必填属性+字典取值，真账号已验证）
+└─ ozon_publisher.py       ~250行  listing→Ozon item（图/视频自动接入 + vat）+ 上架编排/轮询
 ```
+> **上架配套 CLI**：`backend/discover_ozon_category.py "品类"` —— 拿账号查某类目的 cat/type/必填属性/取值。
 
 ### tools/ · auth/ · db/ · tasks/ · migrations/
 ```
@@ -159,7 +163,7 @@ tasks/                             Celery（有 Redis 走 Celery，否则回退 
 ├─ celery_app.py / jobs.py
 ```
 
-### tests/ — 36 文件 / 421 测试（~12s 全过）
+### tests/ — <!--stat:test_files-->44<!--/stat--> 文件 / <!--stat:tests-->549<!--/stat--> 测试（~12s 全过）
 ```
 tests/
 ├─ conftest.py                     sys.path 配置
@@ -239,7 +243,7 @@ login/
 
 ```
 data/
-├─ seerfar.db                     根级 SQLite（⚠️ 与 backend/data/seerfar.db 并存，需确认权威库）
+│  （根级 seerfar.db 已删——是 0 字节 orphan；唯一权威库 = backend/data/seerfar.db）
 ├─ date_now/Seerfar-*.csv         6 张当日 CSV（Category/Market/Hashtag/Product/Brand/Shop）
 ├─ mapping/
 │  ├─ seerfar_category_mapping.{csv,json}   类目映射
@@ -271,6 +275,7 @@ deploy/
 
 ```
 docs/
+├─ OVERVIEW.md                       ⭐ 全景脊柱:定义/命题拆解/现状/限制/路线(先看这个)
 ├─ SELECTION_DASHBOARD.md     173行  选品漏斗看板专项
 ├─ DATA_SOURCES.md                   Seerfar 数据源字典
 ├─ IO_PORTS.md                       系统 I/O 口清单
@@ -319,7 +324,7 @@ data/date_now/Seerfar-*.csv（6 张当日 CSV）
 | 维度 | 现状 / 建议 |
 |---|---|
 | **代码集中度** | `main.py` 已从 3270 行拆到 2839 行（抽出 core.py + routers/ 两域）；剩余域可继续按 router 模式增量抽出。`sourcing_tools` 685 行、`db/models` 643 行仍偏大 |
-| **双 SQLite** | 根 `data/seerfar.db` 与 `backend/data/seerfar.db` 并存，易混淆——建议确认权威库并在文档标注 |
+| **双 SQLite** | ✅ 已解决（2026-06-04）：根 `data/seerfar.db` 是 0 字节 orphan，已删；唯一权威库 = `backend/data/seerfar.db` |
 | **散落文件** | `backend/2.py` 是测试候选调试脚本（命名随意）；`backend/data/raw` 把数据混在代码目录 |
 | **基建超前于业务** | deploy/ 的 Docker/K8s/监控配置齐全，但属"搭好架子没上线"，与单人自用现状不完全匹配 |
 | **分层清晰（健康面）** | agents（决策）/ services（业务逻辑）/ tools（ReAct）/ db（schema 真源）边界明确，是项目最健康的部分；schema 双写由 `test_db_schema.py` 守护不漂移 |

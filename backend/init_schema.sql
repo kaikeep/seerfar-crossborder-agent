@@ -63,6 +63,8 @@ CREATE INDEX IF NOT EXISTS idx_tree_cn_title ON category_tree(cn_title);
 --   平均重量      → avg_weight
 --   平均体积      → avg_volume
 -- ────────────────────────────────────────
+-- ⚠️ 名实提醒：每行实为【近 30 天滚动聚合值】(销售额上亿/销量数十万)，不是单日；
+--    snapshot_date = 抓取日，非数据日。任何"当日 × 30"式计算会错 30 倍。评分用相对排名无碍。
 CREATE TABLE IF NOT EXISTS category_daily (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     platform TEXT NOT NULL,
@@ -138,6 +140,8 @@ CREATE INDEX IF NOT EXISTS idx_cd_revenue ON category_daily(platform, snapshot_d
 --   配送方式      → shipping
 --   Q&A           → qa_text
 -- ────────────────────────────────────────
+-- ⚠️ 名实提醒：表名像"店铺榜"，实为【商品 SKU 榜】(sku/title/detail_url/单品销量)，
+--    每行带 category_id，是连接"类目分析↔真实单品"的桥。数值同为 30 天聚合。
 CREATE TABLE IF NOT EXISTS seller_top100_daily (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     platform TEXT NOT NULL,

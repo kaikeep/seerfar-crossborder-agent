@@ -19,3 +19,4 @@ alembic>=1.13
 PyJWT>=2.8
 celery>=5.3
 redis>=5.0
+python-dotenv

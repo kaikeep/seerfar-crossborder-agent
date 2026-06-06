@@ -2,7 +2,7 @@
 """LLM 提供方配置 — env 驱动, 单一真源。
 
 主 provider:
-  LLM_PROVIDER     ollama (默认) | openai | deepseek
+  LLM_PROVIDER     deepseek (默认) | ollama | openai
   LLM_BASE_URL     覆盖默认 base url
   OLLAMA_URL       ollama 专用 base (兼容 docker-compose), 优先级低于 LLM_BASE_URL
   LLM_MODEL        模型名 (默认按 provider: ollama→qwen3.5:latest, deepseek→deepseek-chat)
@@ -77,9 +77,9 @@ def _api_key_for(provider: str) -> str | None:
 
 def load_config() -> LLMConfig:
     """主 provider 配置。"""
-    provider = os.environ.get("LLM_PROVIDER", "ollama").strip().lower()
+    provider = os.environ.get("LLM_PROVIDER", "deepseek").strip().lower()
     if provider not in _VALID_PROVIDERS:
-        provider = "ollama"
+        provider = "deepseek"
     return LLMConfig(
         provider=provider,
         base_url=_resolve_base_url(provider),
@@ -143,7 +143,7 @@ def load_fallback_config() -> LLMConfig | None:
         return cfg
 
     # 便捷默认: 有 DeepSeek key 且主 provider 非 deepseek → 自动兜底
-    primary = os.environ.get("LLM_PROVIDER", "ollama").strip().lower()
+    primary = os.environ.get("LLM_PROVIDER", "deepseek").strip().lower()
     if primary != "deepseek":
         return _deepseek_config()
     return None

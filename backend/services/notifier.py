@@ -28,6 +28,8 @@ import requests
 # 从环境变量读配置
 # ────────────────────────────────────────
 DINGTALK_WEBHOOK = os.getenv("DINGTALK_WEBHOOK", "")
+WECHAT_WEBHOOK = os.getenv("WECHAT_WEBHOOK", "")   # 企业微信群机器人 Webhook
+SERVERCHAN_SENDKEY = os.getenv("SERVERCHAN_SENDKEY", "")  # Server酱：推个人微信（sct.ftqq.com）
 SMTP_HOST = os.getenv("SMTP_HOST", "")
 SMTP_PORT = int(os.getenv("SMTP_PORT", "465"))
 SMTP_USER = os.getenv("SMTP_USER", "")
@@ -64,6 +66,44 @@ def _send_dingtalk(title: str, body: str) -> bool:
         return False
 
 
+def _send_wechat(title: str, body: str) -> bool:
+    """发送企业微信群机器人 Markdown 消息（OpenClaw/运营推送通道）。失败返回 False。
+    Webhook 从企业微信『群 → 添加机器人』获取，env WECHAT_WEBHOOK。"""
+    if not WECHAT_WEBHOOK:
+        return False
+    try:
+        payload = {"msgtype": "markdown", "markdown": {"content": f"## {title}\n{body}"}}
+        resp = requests.post(WECHAT_WEBHOOK, json=payload, timeout=10)
+        resp.raise_for_status()
+        data = resp.json()
+        if data.get("errcode", 0) != 0:
+            print(f"[notifier] 企业微信返回错误: {data}")
+            return False
+        return True
+    except Exception as e:
+        print(f"[notifier] 企业微信发送失败: {e}")
+        return False
+
+
+def _send_serverchan(title: str, body: str) -> bool:
+    """Server酱：把消息推到【个人微信】（无需企业微信/webhook，sct.ftqq.com 扫码绑定）。
+    env SERVERCHAN_SENDKEY（SCT 开头的 SendKey）。失败返回 False。"""
+    if not SERVERCHAN_SENDKEY:
+        return False
+    try:
+        url = f"https://sctapi.ftqq.com/{SERVERCHAN_SENDKEY}.send"
+        resp = requests.post(url, data={"title": title[:100], "desp": body}, timeout=10)
+        resp.raise_for_status()
+        data = resp.json()
+        if data.get("code", 0) != 0:
+            print(f"[notifier] Server酱返回错误: {data}")
+            return False
+        return True
+    except Exception as e:
+        print(f"[notifier] Server酱发送失败: {e}")
+        return False
+
+
 def _send_email(subject: str, body: str) -> bool:
     """发送纯文本邮件，失败返回 False。"""
     if not (SMTP_HOST and SMTP_USER and SMTP_PASS and NOTIFY_TO):
@@ -89,8 +129,15 @@ def _notify(title: str, body_md: str, body_plain: Optional[str] = None) -> Dict[
     plain = body_plain or body_md.replace("**", "").replace("`", "")
     return {
         "dingtalk": _send_dingtalk(title, body_md),
+        "wechat": _send_wechat(title, body_md),
+        "serverchan": _send_serverchan(title, body_md),
         "email": _send_email(title, plain),
     }
+
+
+def notify(title: str, body_md: str) -> Dict[str, bool]:
+    """通用推送（gateway / OpenClaw 推候选用）。同时发钉钉/企业微信/邮件，返回各渠道结果。"""
+    return _notify(title, body_md)
 
 
 # ────────────────────────────────────────
@@ -179,5 +226,7 @@ def is_configured() -> Dict[str, bool]:
     """返回各通知渠道是否已配置。"""
     return {
         "dingtalk": bool(DINGTALK_WEBHOOK),
+        "wechat": bool(WECHAT_WEBHOOK),
+        "serverchan": bool(SERVERCHAN_SENDKEY),
         "email": bool(SMTP_HOST and SMTP_USER and SMTP_PASS and NOTIFY_TO),
     }

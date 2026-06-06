@@ -18,7 +18,6 @@ from tools.sourcing_tools import sourcing_registry, make_save_tool
 
 class SourcingReActAgent(ReActBaseAgent):
     REPORT_TYPE = "sourcing_react"
-    DEFAULT_MODEL = "qwen3.5:latest"
     TEMPERATURE = 0.2
     MAX_STEPS = 25                    # 完整跑完 2-3 个候选的全链路评估约需 18-22 步
     MAX_OBSERVATION_CHARS = 1500      # 比 base 默认值更紧，留更多空间给历史

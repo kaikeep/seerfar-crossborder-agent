@@ -151,6 +151,41 @@ def _rehost_images(images: List[Dict[str, Any]], rehost: bool) -> List[Dict[str,
 # ════════════════════════════════════════════════════════════════
 # 主入口
 # ════════════════════════════════════════════════════════════════
+def _join(v: Any) -> str:
+    if isinstance(v, (list, tuple)):
+        return ", ".join(str(x) for x in v if x)
+    return str(v) if v else ""
+
+
+def _build_gen_prompt(brief: Dict[str, Any], title: str = "") -> Optional[str]:
+    """OpenClaw imageGenerationBrief → 图生图提示词（1688 图 + 场景词 → Ozon 营销图）。
+    brief 空 → None（调用方回退原图）。"""
+    if not brief:
+        return None
+    parts: List[str] = []
+    if brief.get("appearance"):
+        parts.append(_join(brief["appearance"]))
+    if brief.get("materialTexture"):
+        parts.append(f"материал/текстура: {_join(brief['materialTexture'])}")
+    if brief.get("colors"):
+        parts.append(f"цвета: {_join(brief['colors'])}")
+    if brief.get("details"):
+        parts.append(f"детали: {_join(brief['details'])}")
+    if brief.get("sceneIdeas"):
+        parts.append(f"сцена: {_join(brief['sceneIdeas'])}")          # ← 场景词主来源
+    if brief.get("textIdeas"):
+        parts.append(f"текст на фото: {_join(brief['textIdeas'])}")
+    prompt = ". ".join(p for p in parts if p)
+    if not prompt:
+        return None
+    prompt += (". Профессиональное e-commerce фото товара для маркетплейса Ozon, "
+               "чистая композиция, высокое качество, реалистичный свет.")
+    neg = brief.get("negativePrompts")
+    if neg:
+        prompt += f" НЕ добавлять: {_join(neg)}."
+    return prompt
+
+
 def _build_rich_content(image_urls: List[str], title: str,
                         bullets: List[str], description: str) -> Optional[str]:
     """生成 Ozon Rich-контент JSON（id=11254）：主图 + 标题 + 卖点图文交替 + 描述。
@@ -190,6 +225,8 @@ def import_output_dir(
     listing_rank: int = 1,
     rehost_images: bool = True,
     gen_video: bool = True,
+    gen_images: bool = False,
+    notify: bool = True,
     category_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """把一个 OpenClaw 输出目录导入主库。
@@ -286,7 +323,36 @@ def import_output_dir(
         chosen_product = _by_rank(products, listing_rank) or (products[0] if products else {})
         chosen_weight_g = _weight_g(chosen_product.get("weight")
                                     or _by_rank(sourcing, listing_rank).get("weight"))
-        image_assets = _rehost_images(chosen_imgs, rehost_images)
+
+        # 图片：默认搬 1688 原图(rehost)；gen_images=True 时用 1688 图 + 场景词(brief) 生图
+        gen_used = False
+        if gen_images:
+            brief = (chosen_product.get("imageGenerationBrief")
+                     or chosen_listing.get("imageGenerationBrief") or {})
+            prompt = _build_gen_prompt(brief, chosen_listing.get("ozonTitle", ""))
+            src_urls = [_clean_alicdn(im.get("url", "")) for im in chosen_imgs if im.get("url")]
+            if prompt and src_urls:
+                try:
+                    from services import image_gen, image_host
+                    localized = image_gen.localize_images(src_urls, prompt)   # 逐张图生图
+                    image_host.host_generated(localized)                      # b64 → R2 公网 URL
+                    # 只认【真实公网 URL】：未配生图/图床时会透传 mock://，真上架会被 usable_urls
+                    # 排除 → 必须过滤掉，否则"看着生成成功、实际 0 图"（复检 #2）
+                    def _real(u):
+                        return bool(u) and str(u).startswith(("http://", "https://"))
+                    image_assets = [
+                        {"image": it["image"], "classification": "gen",
+                         "description": "AI 生成(1688图+场景词)"}
+                        for it in localized
+                        if _real((it.get("image") or {}).get("hosted_url"))
+                    ]
+                    gen_used = bool(image_assets)
+                except Exception as e:  # noqa: BLE001
+                    print(f"[openclaw_importer] 生图失败，回退原图: {type(e).__name__}: {e}")
+            if not gen_used:
+                print("[openclaw_importer] 生图未产出(brief缺/失败)，回退 1688 原图")
+        if not gen_used:
+            image_assets = _rehost_images(chosen_imgs, rehost_images)
         n_hosted = sum(1 for a in image_assets if a["image"].get("hosted_url"))
 
         # 本地实拍图 → 轮播视频 → R2（Ozon 媒体评分 +40）
@@ -353,6 +419,21 @@ def import_output_dir(
              f"OpenClaw 导入：{n_sup} 货源 / {n_hosted} 图已托管", now_str(), candidate_id),
         )
         conn.commit()
+
+        # 候选就绪 → 主动推送（Server酱/钉钉/邮件，未配则各自 no-op）
+        if notify and has_listing:
+            try:
+                from services import notifier
+                notifier.notify(
+                    f"[Seerfar] 新候选就绪: {category_name}",
+                    f"**{listing_obj['title_ru'] or category_name}**\n"
+                    f"来源: OpenClaw 1688 · 货源 {n_sup} · 图 {n_hosted} · 视频 {'有' if video_url else '无'}\n"
+                    f"ID: `{candidate_id}`\n"
+                    f"回\"看 {candidate_id}\"查详情，或\"上架 {candidate_id}\"走上架流程",
+                )
+            except Exception as e:  # noqa: BLE001
+                print(f"[openclaw_importer] 推送失败(不影响导入): {type(e).__name__}: {e}")
+
         return {
             "ok": True,
             "candidate_id": candidate_id,
@@ -360,6 +441,7 @@ def import_output_dir(
             "suppliers": n_sup,
             "images_total": len(image_assets),
             "images_hosted": n_hosted,
+            "images_generated": gen_used,
             "video": bool(video_url),
             "listing_title": listing_obj["title_ru"],
             "ozon_category_hint": listing_obj["ozon_category_hint"],

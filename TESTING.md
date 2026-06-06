@@ -1,6 +1,6 @@
 # Seerfar 跨境电商运营 Agent 系统 — 完整测试文档
 
-> 截至 **2026-06-02** · 单元测试 **421 个 / 36 文件，~12s 全过**、集成测试清单、回归测试用例库、性能基准、故障排查。
+> 截至 **2026-06-02** · 单元测试 **<!--stat:tests-->549<!--/stat--> 个 / <!--stat:test_files-->44<!--/stat--> 文件，~12s 全过**、集成测试清单、回归测试用例库、性能基准、故障排查。
 >
 > ⚠️ 解释器：本项目跑在 conda env `pycharm_project`，**不是系统 `py`（那是空的 3.14）**。
 > 跑测试用：`C:\Users\yunchen12\miniconda3\envs\pycharm_project\python.exe -m pytest tests/`
@@ -34,8 +34,8 @@
 
 | 维度 | 数值 |
 |------|------|
-| 单元测试文件 | 36 个 |
-| 单元测试用例 | **421 个** |
+| 单元测试文件 | <!--stat:test_files-->44<!--/stat--> 个 |
+| 单元测试用例 | **<!--stat:tests-->549<!--/stat--> 个** |
 | 全部跑完耗时 | **~12s** |
 | 通过率 | **100%** |
 | 外部依赖 | 0（LLM 全 mock，无网络） |
@@ -44,7 +44,7 @@
 ### 1.2 测试文件结构
 
 ```
-backend/tests/   （36 文件 / 421 测试）
+backend/tests/   （43 文件 / 527 测试）
 ├── conftest.py                    pytest 配置：把 backend/ 加入 sys.path
 │  ── 最初 5 个（§3 有明细）──
 ├── test_profit_calculator.py      利润计算确定性逻辑
@@ -67,6 +67,8 @@ backend/tests/   （36 文件 / 421 测试）
 ├── test_exchange_rate.py          汇率服务 5 级兜底链（mock，不打网络）
 ├── test_image_gen.py              生图接口：mock 默认 + OpenAI 可选 + 失败回退
 ├── test_llm_model_resolution.py   get_client 模型解析：切 DeepSeek 纯 env
+├── test_image_host.py             图片公网托管：S3 兼容上传 + 透传 + 失败回退
+├── test_video_gen.py              图片→轮播视频：ffmpeg 命令构建 + 失败回退（mock）
 │  ── 下半场 + 记忆决策（5-30 新增）──
 ├── test_fulfillment.py            履约：订单/物流/库存 + 状态联动 + 扣库存
 ├── test_memory.py                 长期记忆：recall/dedup/反馈反思
@@ -90,7 +92,7 @@ backend/tests/   （36 文件 / 421 测试）
 ```
 ┌──────────────────────────────────────────────────────┐
 │  L1 单元测试（自动化，每次提交跑）                      │  ← 本文档主体
-│  ✅ 421 个，100% 通过，~12s                            │
+│  ✅ 527 个，100% 通过，~12s                            │
 ├──────────────────────────────────────────────────────┤
 │  L2 集成测试（半自动，需后端起服务 + DB）              │  ← §6
 │  📋 14 个手工清单，约 20 分钟跑完                       │
@@ -894,7 +896,7 @@ py backup_db.py restore data/backups/<file.db>
 ## 测试统计速查
 
 ```
-单元测试:           421 个 / 36 文件
+单元测试:           527 个 / 43 文件
 全部通过耗时:        ~12 秒
 通过率:              100%
 外部依赖:            0（全 mock）

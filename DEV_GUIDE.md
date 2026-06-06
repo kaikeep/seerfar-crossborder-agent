@@ -402,7 +402,7 @@ python -m http.server 3000
 - **模式分叉（Step 6）**：`mode_advisor` + 双费率 ProfitCalculator + listing 模式注入
 - **运营反馈闭环**：`feedback_service` 预测 vs 实际对账 + scorer 校准提案
 - **工程基建（A→D）**：SQLAlchemy/Alembic（→0004）、Docker/compose、Prometheus/Grafana、RBAC、Celery、LLM provider 抽象、CI（详见 PROJECT.md §18）
-- **测试**：421 个单元测试，~12s，100% 通过
+- **测试**：<!--stat:tests-->549<!--/stat--> 个单元测试，~12s，100% 通过
 - **前端**：5 个 HTML 模块（dashboard / selection_dashboard / react_replay / **fulfillment_dashboard** + ozone 旧版）
 
 ### 11 步业务链覆盖状态

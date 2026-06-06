@@ -20,7 +20,6 @@ from .base_agent import BaseAgent
 
 class KeywordSuggestionAgent(BaseAgent):
     REPORT_TYPE = "keyword_suggestion"
-    DEFAULT_MODEL = "qwen3.5:latest"
     TEMPERATURE = 0.3
 
     def build_system_prompt(self) -> str:
@@ -109,7 +108,7 @@ class KeywordSuggestionAgent(BaseAgent):
                 "       avg_price, market_space, return_rate, "
                 "       sales, revenue, product_count, rival_count "
                 "FROM category_keyword_daily "
-                "WHERE platform=? AND category_id=? "
+                "WHERE platform=? AND category_id=? AND keyword NOT LIKE '#%' "  # 滤掉 hashtag 标签词
                 "ORDER BY monthly_search_heat DESC LIMIT 30",
                 (platform, category_id),
             ).fetchall()

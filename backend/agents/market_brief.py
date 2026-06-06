@@ -21,7 +21,6 @@ from .base_agent import BaseAgent
 
 class MarketBriefAgent(BaseAgent):
     REPORT_TYPE = "market_brief"
-    DEFAULT_MODEL = "qwen3.5:latest"
     TEMPERATURE = 0.4
 
     def build_system_prompt(self) -> str:

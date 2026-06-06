@@ -58,3 +58,9 @@ selection_data.js
 ## OS
 .DS_Store
 Thumbs.db
+
+# pytest 临时运行目录 / codex 复检临时目录（复检#10）
+codex_pytest_tmp_*/
+tmp_pytest_run*/
+pytest-cache-files-*/
+/image/

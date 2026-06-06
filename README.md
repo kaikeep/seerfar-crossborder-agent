@@ -22,7 +22,7 @@ cd backend; uvicorn main:app --reload --port 8000
 
 **跑到看板显示你 CSV 算出的榜单 = MVP 达成。**
 
-> 想再进一步：去掉 `--no-selection` 会跑 LLM 选品（需本地 Ollama，且 `.env` 设 `LLM_MODEL=deepseek-r1:14b`）。
+> 想再进一步：去掉 `--no-selection` 会跑 LLM 选品（需配好 LLM —— 默认 DeepSeek，`.env` 设 `DEEPSEEK_API_KEY`；或本地 Ollama）。
 
 ---
 
@@ -51,7 +51,7 @@ cd backend; uvicorn main:app --reload --port 8000
 **⚠️ 注意事项**
 - **项目当前不是 git 仓库** —— 改动 / 删除不可逆，建议尽快 `git init`。
 - **两套评分**：看板 4 级（`build_selection_data.py`）vs 后端 5 级（`category_scorer.py`），算法 / 阈值不同、勿混用；**MVP 走后端那套**。
-- **LLM 模型**：代码默认 `qwen3.5:latest`，本地若只有 `deepseek-r1:14b`，需 `.env` 设 `LLM_MODEL`。
+- **LLM 模型**：代码默认 `provider=deepseek`（DeepSeek API，`.env` 设 `DEEPSEEK_API_KEY` 即用 `deepseek-chat`）。想用本地 Ollama：`LLM_PROVIDER=ollama` + `LLM_MODEL=deepseek-r1:14b`。切换是纯 env，不改 agent。
 
 ---
 
@@ -145,6 +145,7 @@ project2/
 
 | 想了解 | 看 |
 |--------|----|
+| **全景脊柱(先看这个)** | [docs/OVERVIEW.md](docs/OVERVIEW.md) — 定义/命题/现状/限制/路线一页通 |
 | 项目定位 / 架构 / 路线图 | [PROJECT.md](PROJECT.md) |
 | 文件结构地图 | [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md) |
 | 系统 I/O 口清单 | [docs/IO_PORTS.md](docs/IO_PORTS.md) |
@@ -163,7 +164,7 @@ project2/
 后端没起。`cd backend; uvicorn main:app --reload --port 8000`。
 
 **Q：Agent / 选品报 model not found？**
-本地 LLM 模型名不符。`.env` 设 `LLM_MODEL=deepseek-r1:14b`（或 `ollama pull qwen3.5`）。
+默认走 DeepSeek API（`.env` 设 `DEEPSEEK_API_KEY`）。若用本地 Ollama 报模型不符：`LLM_PROVIDER=ollama` + `LLM_MODEL=deepseek-r1:14b`。改 `.env` 后**重启服务器**才生效。
 
 **Q：Seerfar token 过期？**
 跑 `login/` 下的自动登录脚本，有滑块在弹出浏览器里手动处理。

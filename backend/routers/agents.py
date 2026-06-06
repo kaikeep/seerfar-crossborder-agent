@@ -82,7 +82,7 @@ def agent_market_brief(body: AgentRequest):
 @router.post("/api/agents/category-diagnosis")
 def agent_category_diagnosis(body: AgentRequest):
     """类目诊断 Agent：基于 category_tree + category_daily + score 给出选品判断。
-    本地 Ollama qwen3 调用，约 30-60 秒返回。"""
+    走当前配置的 LLM provider（见 LLM_PROVIDER；默认 deepseek-chat）。"""
     if not body.category_id:
         raise HTTPException(status_code=400, detail="category_id 必填")
 

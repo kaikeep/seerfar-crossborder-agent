@@ -20,7 +20,7 @@
 | 品牌 Brand | — | 品牌 | 2000 | 18 | — | ❌ **未导入** |
 | 店铺 Shop | — | 店铺 | 2000 | 18 | — | ❌ **未导入** |
 
-依据：`detect_type()` 只认 `categoryreport/product/market/hashtag`，无 brand/shop 分支 → 返回 unknown → 跳过。
+依据：`detect_type()` 只认 `categoryreport/product/market/hashtag`，无 brand/shop 分支 → 返回 `None` → 跳过。
 
 > ⚠️ **命名坑**：`seller_top100_daily` 名字像"店铺榜"，实际装的是**商品 SKU 榜**（有 `sku`/`title`/`detail_url`/单品销量），且每行带 `category_id`——它是连接"类目分析"与"真实单品"的桥。
 
@@ -61,13 +61,14 @@
    每行是近 30 天滚动窗口的累计值（销售额上亿、销量数十万），**不是单日**。表名 `category_daily` / 字段 `snapshot_date` 有误导。
    现状：评分用相对排名，未踩雷；但任何"当日销量 × 30"式计算都会错 30 倍。→ 建议在表注释标明"30 天窗口"。
 
-2. **`category_id` 靠中文名精确匹配反查——脆弱**
+2. **`category_id` 靠中文名精确匹配反查——脆弱**（✅ 已体检 2026-06-03：虚惊）
    `parse_cn_name(类目列)` → `category_tree WHERE cn_title=?` 精确匹配；匹配不上则 `category_id=NULL` 仍插入。
-   风险：对不齐的类目数据进了但**断了脊柱**（后续按类目的 join/评分/关键词全失效）。→ **建议先体检 NULL 率**。
+   **体检结果**：`category_daily`/`seller_top100_daily`/`category_keyword_daily` 三表 `category_id` NULL 率 **均 0%**，脊柱健康，此风险目前**未发生**。机制仍脆弱 → 换新数据/新类目时建议复检这一条查询。
 
-3. **Hashtag 污染关键词表**
-   标签词 `#подарок` 与真实搜索词 `футболка женская` 混在同一张 `category_keyword_daily`。
-   影响：`listing_agent` 拉"真实热搜词"时会把 hashtag 混进来。→ 建议拆分或加 `keyword_type` 区分。
+3. **Hashtag 污染关键词表**（✅ 已修 2026-06-03）
+   标签词 `#подарок` 与真实搜索词 `футболка женская` 混在同一张 `category_keyword_daily`。**实测 15.7%(409/2609) 为 `#` 开头。**
+   **修法**：读取端(listing_agent / keyword_suggestion / category_strategy / 关键词 API 端点)的查询统一加 `AND keyword NOT LIKE '#%'` 滤掉标签。无需改表/重导。测试 `test_keyword_hashtag_filter.py`。
+   未做：表里仍混存(没删),只是"真实搜索词"读取时排除；若将来要正式用标签,再考虑加 `keyword_type` 列。
 
 4. **增长率离群值未处理**
    商品报表存在 `销售额增长率 46774%`（新品低基数）→ 解析为 467.74。若线性用于评分，单个新品会霸榜。→ 建议截断/分位归一。
@@ -92,8 +93,8 @@
 
 | 优先 | 动作 | 价值 |
 |---|---|---|
-| 🔴 P0 | 体检 `category_id` NULL 率（一条查询） | 脊柱健康度，断了上层全废 |
-| 🔴 P0 | Hashtag 从关键词表拆出（或加 `keyword_type`） | 直接提升 listing 关键词质量 |
+| ✅ 已做 | ~~体检 `category_id` NULL 率~~ → 实测 0%，脊柱健康（虚惊） | 脊柱健康度，断了上层全废 |
+| ✅ 已做 | ~~Hashtag 从关键词表拆出~~ → 读取端 `keyword NOT LIKE '#%'` 过滤（实测污染 15.7%） | 直接提升 listing 关键词质量 |
 | 🟡 P1 | 接入 Brand / Shop 报表 | 已在导出却白白浪费；品牌集中度/店铺竞争是真信号 |
 | 🟡 P1 | `*_daily` 表名/字段注释标明"30 天窗口" | 拆雷，防误用 |
 | 🟡 P1 | 把 `seller_top100_daily` 接成第二条选品入口 | 用上 2200 个市场已验证爆品 |

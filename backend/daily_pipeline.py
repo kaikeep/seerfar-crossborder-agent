@@ -25,6 +25,12 @@ DB_PATH = str(BASE / "data" / "seerfar.db")
 
 
 def cmd_run(args):
+    # 定时/命令行跑也要加载 .env，否则没有 LLM(选品) / Server酱(推送) / Ozon 凭证
+    try:
+        from core import load_env_file
+        load_env_file()
+    except Exception as e:  # noqa: BLE001
+        print(f"[daily_pipeline] .env 加载跳过: {e}")
     from services.daily_pipeline import DailyPipeline
     pipeline = DailyPipeline(db_path=DB_PATH, platform=args.platform)
 

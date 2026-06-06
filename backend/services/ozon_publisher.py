@@ -18,11 +18,8 @@ from typing import Any, Dict, List, Optional
 
 from services.common import connect, now_str
 from services.ozon_client import OzonClient, OzonError, get_ozon_client
-
-# 候选状态（上架相关）
-ST_PUBLISHING = "PUBLISHING"
-ST_PUBLISHED = "PUBLISHED"
-ST_FAILED = "PUBLISH_FAILED"
+# 上架相关候选状态：统一引用单一真源（此前这里硬编码三个字面量）
+from services.candidate_status import ST_PUBLISHING, ST_PUBLISHED, ST_FAILED
 
 
 def _video_complex_attributes(video_url: str, video_name: Optional[str]) -> List[Dict[str, Any]]:
@@ -495,6 +492,17 @@ def refresh_publish_status(
         if cand_status:
             _set_candidate_status(conn, candidate_id, cand_status)
         conn.commit()
+        # 首次转 PUBLISHED → 主动推送（已 PUBLISHED 的任务上面会 cached 早返回，不重复推）
+        if new_status == ST_PUBLISHED:
+            try:
+                from services import notifier
+                notifier.notify(
+                    f"[Seerfar] 上架成功: {candidate_id}",
+                    f"✅ 已上架到 Ozon\nproduct_id: `{info.get('product_id')}` · offer: `{task['offer_id']}`\n"
+                    f"商品卡已建，加库存后开卖",
+                )
+            except Exception:  # noqa: BLE001
+                pass
         return {"ok": True, "status": new_status,
                 "ozon_product_id": info.get("product_id"), "errors": info.get("errors")}
     finally:

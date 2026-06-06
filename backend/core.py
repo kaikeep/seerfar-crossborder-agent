@@ -27,6 +27,55 @@ SCHEMA_PATH = BASE_DIR / "init_schema.sql"
 MAPPING_JSON = PROJECT_DIR / "data" / "mapping" / "seerfar_category_mapping.json"
 
 
+def load_env_file(path: Optional[Path] = None) -> int:
+    """把项目根 .env 加载进 os.environ（setdefault：真实 OS 环境变量优先）。
+
+    为什么需要：FastAPI 后端不会自动读 .env（只有独立脚本手动读），导致 .env 里配的
+    LLM_PROVIDER/DEEPSEEK/OPENAI/R2/OZON 全部失效，agent 实际仍走默认模型。
+    由 main.py 在 startup 时显式调用（且测试环境不调，避免真凭证污染 mock 测试）。
+    ⚠️ 改完 .env 需重启服务器才生效（startup 时一次性加载）。
+
+    解析用 python-dotenv（正确处理【行内注释 / 引号 / export 前缀】等手写解析的盲区）；
+    未安装时回退到轻量手写解析。返回新写入的键数。
+    """
+    import os
+    env_path = path or (PROJECT_DIR / ".env")
+    if not env_path.exists():
+        return 0
+    try:
+        from dotenv import dotenv_values   # python-dotenv：健壮 .env 解析
+    except ImportError:
+        return _load_env_file_fallback(env_path)
+    n = 0
+    try:
+        for key, val in dotenv_values(env_path, encoding="utf-8").items():
+            if key and val is not None and key not in os.environ:
+                os.environ[key] = val
+                n += 1
+    except Exception as e:  # noqa: BLE001
+        log.warning("env.load_failed", path=str(env_path), error=str(e))
+    return n
+
+
+def _load_env_file_fallback(env_path: Path) -> int:
+    """python-dotenv 缺失时的兜底：仅认 KEY=VALUE、去首尾引号（不处理行内注释）。"""
+    import os
+    n = 0
+    try:
+        for raw in env_path.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, _, val = line.partition("=")
+            key, val = key.strip(), val.strip().strip('"').strip("'")
+            if key and key not in os.environ:
+                os.environ[key] = val
+                n += 1
+    except Exception as e:  # noqa: BLE001
+        log.warning("env.load_failed", path=str(env_path), error=str(e))
+    return n
+
+
 def _migrate_add_column(conn: sqlite3.Connection, table: str, col: str, col_def: str):
     """如果表里没这列就 ALTER 加上，幂等。"""
     cols = [r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()]
@@ -39,7 +88,16 @@ def _migrate_add_column(conn: sqlite3.Connection, table: str, col: str, col_def:
 
 
 def init_db():
-    """启动时执行 schema，幂等；同时开启 WAL 模式让读不阻塞写。"""
+    """启动时执行 schema，幂等；同时开启 WAL 模式让读不阻塞写。
+
+    ⚠️ schema 三处来源的明确分工（避免"为什么有三套"的困惑）：
+      1. init_schema.sql  —— SQLite 运行时【唯一权威】：新库建全部表，旧库幂等跳过。
+      2. 下面的 _migrate_add_column —— 给【已存在的旧库】补加 init_schema 后期新增的列
+         （CREATE TABLE IF NOT EXISTS 不会改已存在的表）。新库里这些列已存在→ALTER 是 no-op。
+      3. migrations/（Alembic）—— **不参与 SQLite 运行时**，仅预留给未来迁 Postgres。
+    新增列的规范：同时写进 init_schema.sql（新库）+ 此处 _migrate_add_column（旧库）。
+    test_db_schema.py 守 models↔init_schema 不漂移。
+    """
     if SCHEMA_PATH.exists():
         with sqlite3.connect(DB_PATH) as conn:
             # WAL: 读和写互不阻塞（关键修复，解决 BackgroundTask 写时 poll 503）

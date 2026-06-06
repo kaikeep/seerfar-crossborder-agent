@@ -464,6 +464,15 @@ def parse_1688_product_detail(product_id: str) -> Dict[str, Any]:
 _sim_cache: Dict[str, float] = {}
 
 
+def _llm_model_name() -> str:
+    """当前 LLM 实际用的模型名（供 method 标签动态显示，避免写死过时的 qwen3.5）。"""
+    try:
+        from agents.ollama_client import get_client
+        return getattr(get_client(), "model", "llm") or "llm"
+    except Exception:
+        return "llm"
+
+
 def _ngram_similarity(a: str, b: str, n: int = 2) -> float:
     """字符 n-gram Jaccard 相似度，用于 fallback。"""
     def ngrams(s: str) -> set:
@@ -538,7 +547,7 @@ def compare_product_similarity(
 
     if llm_score is not None:
         score = max(0.0, min(1.0, llm_score))
-        method = "llm_semantic (qwen3.5)"
+        method = f"llm_semantic ({_llm_model_name()})"
         note = "LLM 语义理解打分，结果已缓存避免重复调用"
     else:
         # fallback: 双 n-gram (bigram + trigram) 平均

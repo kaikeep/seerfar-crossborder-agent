@@ -18,8 +18,9 @@ def _reset(monkeypatch):
     yield
 
 
-def test_ollama_default_honors_agent_model():
-    """默认 provider=ollama：agent 传的模型名生效（行为不变）。"""
+def test_ollama_default_honors_agent_model(monkeypatch):
+    """provider=ollama：agent 传的模型名生效（行为不变）。"""
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")   # 默认已是 deepseek，显式选 ollama
     c = OC.get_client("qwen3.5:latest")
     assert getattr(c, "model") == "qwen3.5:latest"
 
