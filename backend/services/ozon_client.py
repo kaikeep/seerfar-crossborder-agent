@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import time
 import uuid
 from typing import Any, Dict, List, Optional
 
@@ -54,6 +55,14 @@ class OzonClient:
     # ──────────────────────────────────────────────
     # 真实请求底座
     # ──────────────────────────────────────────────
+    # 瞬时错误重试：Ozon api-seller 偶发 SSL EOF / 连接重置 / 5xx，
+    # 单次失败就放弃会让上架/评分链路无谓中断。只重试【瞬时】错误：
+    #   - 网络异常（SSLError/ConnectionError/Timeout）
+    #   - 5xx（服务端临时问题）
+    # 4xx 不重试（请求本身问题，重试也一样错）。指数退避 0.5s/1s/2s。
+    _RETRY_ATTEMPTS = 3
+    _RETRY_BACKOFF = 0.5
+
     def _post(self, path: str, body: Dict[str, Any]) -> Dict[str, Any]:
         url = f"{self.base_url}{path}"
         headers = {
@@ -61,16 +70,27 @@ class OzonClient:
             "Api-Key": str(self.api_key or ""),
             "Content-Type": "application/json",
         }
-        try:
-            resp = requests.post(url, json=body, headers=headers, timeout=self.timeout)
-        except requests.RequestException as e:
-            raise OzonError(f"Ozon 请求失败（网络）: {e}") from e
-        if resp.status_code >= 400:
-            raise OzonError(f"Ozon HTTP {resp.status_code}: {resp.text[:400]}")
-        try:
-            return resp.json()
-        except ValueError as e:
-            raise OzonError(f"Ozon 返回非 JSON: {resp.text[:200]}") from e
+        last_exc: Optional[Exception] = None
+        for attempt in range(self._RETRY_ATTEMPTS):
+            try:
+                resp = requests.post(url, json=body, headers=headers, timeout=self.timeout)
+            except requests.RequestException as e:
+                last_exc = OzonError(f"Ozon 请求失败（网络）: {e}")
+            else:
+                if resp.status_code >= 500:
+                    last_exc = OzonError(f"Ozon HTTP {resp.status_code}: {resp.text[:400]}")
+                elif resp.status_code >= 400:
+                    # 4xx：请求本身的问题，重试无意义，立即抛
+                    raise OzonError(f"Ozon HTTP {resp.status_code}: {resp.text[:400]}")
+                else:
+                    try:
+                        return resp.json()
+                    except ValueError as e:
+                        raise OzonError(f"Ozon 返回非 JSON: {resp.text[:200]}") from e
+            # 走到这里 = 瞬时错误，退避后重试（最后一次不再 sleep）
+            if attempt < self._RETRY_ATTEMPTS - 1:
+                time.sleep(self._RETRY_BACKOFF * (2 ** attempt))
+        raise last_exc  # 重试用尽
 
     @staticmethod
     def _mock_product_id(seed: str) -> str:
@@ -180,6 +200,63 @@ class OzonClient:
             "limit": limit, "last_value_id": last_value_id, "language": language,
         })
         return {"values": raw.get("result") or [], "has_next": bool(raw.get("has_next"))}
+
+    def get_sku_by_product_id(self, product_id: int) -> Optional[int]:
+        """product_id → SKU（rating-by-sku 等接口要的是 sku 不是 product_id）。
+        mock 模式直接返回 product_id 当 sku；real 走 v3/product/info/list。"""
+        if self.mock:
+            return product_id          # mock 直接拿 product_id 当 sku（可能是 "mock_xxx"）
+        try:
+            raw = self._post("/v3/product/info/list", {
+                "product_id": [int(product_id)], "offer_id": [], "sku": []
+            })
+        except OzonError:
+            return None
+        items = (raw.get("result") or {}).get("items") or raw.get("items") or []
+        if not items:
+            return None
+        it = items[0]
+        for k in ("fbo_sku", "fbs_sku"):
+            if it.get(k):
+                return int(it[k])
+        for s in (it.get("sources") or []):
+            if s.get("sku"):
+                return int(s["sku"])
+        return None
+
+    def get_content_rating(self, sku: int) -> Dict[str, Any]:
+        """商品内容评分 + 各 group 详细情况 + 改进建议属性。
+        归一化结构：
+          {"overall": 100, "groups": [{
+              "name": "...", "weight": 30, "rating": 50,
+              "conditions": [{"key":"...","fulfilled":bool,"cost":int}],
+              "improve_attributes": [{"id": int, "name": str, "cost": int}]
+          }]}
+        mock 返回固定 85（仿真"还能优化"）。"""
+        if self.mock:
+            return {"overall": 85, "groups": [{
+                "name": "Заполненность атрибутов (mock)", "weight": 30, "rating": 50,
+                "conditions": [],
+                "improve_attributes": [{"id": 4503, "name": "Коллекция", "cost": 0}],
+            }]}
+        try:
+            raw = self._post("/v1/product/rating-by-sku", {"skus": [int(sku)]})
+        except OzonError:
+            return {"overall": None, "groups": [], "error": "rating api failed"}
+        products = raw.get("products") or (raw.get("result") or {}).get("products") or []
+        if not products:
+            return {"overall": None, "groups": []}
+        p = products[0]
+        return {
+            "overall": p.get("rating"),
+            "groups": [{
+                "name": g.get("name"),
+                "weight": g.get("weight"),
+                "rating": g.get("rating"),
+                "conditions": g.get("conditions") or [],
+                "improve_attributes": g.get("improve_attributes") or [],
+            } for g in (p.get("groups") or [])],
+        }
 
     def ping(self) -> bool:
         """轻量连通性检查。mock 恒 True；real 用 product/list 探一下。"""

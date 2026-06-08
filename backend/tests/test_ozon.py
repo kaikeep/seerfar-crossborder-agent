@@ -156,6 +156,82 @@ def test_no_video_no_complex_attributes():
     assert "complex_attributes" not in item
 
 
+# ── _post 瞬时错误重试 ──
+class _FakeResp:
+    def __init__(self, status_code, payload=None, text=""):
+        self.status_code = status_code
+        self._payload = payload if payload is not None else {}
+        self.text = text
+    def json(self):
+        return self._payload
+
+
+def _real_client():
+    return OzonClient(client_id="1", api_key="k")
+
+
+def test_post_retries_transient_then_succeeds(monkeypatch):
+    """SSL/网络异常前两次，第三次成功 → 应返回成功（不抛）。"""
+    import requests
+    from services import ozon_client as OC
+    monkeypatch.setattr(OC.time, "sleep", lambda *_: None)
+    calls = {"n": 0}
+    def fake_post(url, **kw):
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise requests.exceptions.SSLError("EOF")
+        return _FakeResp(200, {"result": "ok"})
+    monkeypatch.setattr(requests, "post", fake_post)
+    c = _real_client()
+    assert c._post("/x", {})["result"] == "ok"
+    assert calls["n"] == 3
+
+
+def test_post_retries_5xx(monkeypatch):
+    """5xx 视为瞬时，重试；最终成功。"""
+    import requests
+    from services import ozon_client as OC
+    monkeypatch.setattr(OC.time, "sleep", lambda *_: None)
+    calls = {"n": 0}
+    def fake_post(url, **kw):
+        calls["n"] += 1
+        return _FakeResp(503, text="busy") if calls["n"] == 1 else _FakeResp(200, {"ok": 1})
+    monkeypatch.setattr(requests, "post", fake_post)
+    c = _real_client()
+    assert c._post("/x", {})["ok"] == 1
+    assert calls["n"] == 2
+
+
+def test_post_4xx_not_retried(monkeypatch):
+    """4xx 是请求本身问题，立即抛、不重试。"""
+    import requests
+    calls = {"n": 0}
+    def fake_post(url, **kw):
+        calls["n"] += 1
+        return _FakeResp(400, text="bad request")
+    monkeypatch.setattr(requests, "post", fake_post)
+    c = _real_client()
+    with pytest.raises(Exception):
+        c._post("/x", {})
+    assert calls["n"] == 1   # 只调一次
+
+
+def test_post_gives_up_after_retries(monkeypatch):
+    """一直瞬时失败 → 重试用尽后抛。"""
+    import requests
+    from services import ozon_client as OC
+    monkeypatch.setattr(OC.time, "sleep", lambda *_: None)
+    calls = {"n": 0}
+    def fake_post(url, **kw):
+        calls["n"] += 1
+        raise requests.exceptions.ConnectionError("reset")
+    monkeypatch.setattr(requests, "post", fake_post)
+    c = _real_client()
+    with pytest.raises(Exception):
+        c._post("/x", {})
+    assert calls["n"] == 3   # _RETRY_ATTEMPTS
+
+
 # ── publisher 编排（mock）──
 def test_publish_mock_flow(db):
     c = OzonClient(mock=True)

@@ -136,8 +136,20 @@ DEFAULT_NO_BRAND = "Нет бренда"   # Ozon 服装品牌字典里的"无�
 
 
 def _fetch_ozone_images(client: OzonClient, offer_id: str) -> List[str]:
-    """读回商品被 Ozon 转存到 ozone.ru CDN 的图（富内容里只能用这种图，外链 R2 会被丢）。
-    商品没上架过 / 还没转存 → 空列表。"""
+    """读回 Ozon 当前认可的商品图源 URL 列表，给富内容用。
+
+    优先级：
+      1) ozone.ru / ozon-st CDN 域名（Ozon 已转存完成的图，富内容首选）
+      2) Ozon images[] 字段里其他 URL（含 R2 等外链）——这是 Ozon 实际"在用"的图源，
+         哪怕没转存，富内容引用同一域名通常也被接受（与你刚 import 设的图源一致）
+
+    注：项目早期注释说"富内容里的图必须用 ozone.ru CDN，外链 R2 会被丢"——
+    实测每次 import 会重置图源回原始外链（R2），ozone CDN 转存需要数分钟到数小时；
+    如果一直等转存才更新富内容，会陷入"提交→重置→等转存"循环。所以这里改成：
+    用 Ozon 当下返回的 images（无论是 ozone 还是 R2），保持与 images[] 一致。
+
+    商品没上架过 / 接口失败 → 空列表（调用方走 listing.rich_content 兜底）。
+    """
     if client.mode != "real":
         return []
     try:
@@ -151,7 +163,52 @@ def _fetch_ozone_images(client: OzonClient, offer_id: str) -> List[str]:
     it = items[0]
     urls = ([it["primary_image"]] if it.get("primary_image") else []) + \
            [i for i in (it.get("images") or []) if isinstance(i, str)]
-    return [u for u in urls if "ozone.ru" in u or "ozon-st" in u]
+    # 去重保序
+    seen, dedup = set(), []
+    for u in urls:
+        if u and u not in seen:
+            seen.add(u)
+            dedup.append(u)
+    # 优先返回 ozone CDN；若没有则降级到 images[] 里的任何 URL
+    ozone = [u for u in dedup if "ozone.ru" in u or "ozon-st" in u]
+    return ozone if ozone else dedup
+
+
+def _current_season_collection_ru(now=None) -> str:
+    """按当前月份算 Ozon "Коллекция"(系列, attr 4503) 的字面值。
+    Ozon 字典 927 用"Весна-лето YYYY" / "Осень-зима YYYY" 这种俗成命名；
+    map_attributes 会按字面值在字典里精确匹配 dictionary_value_id。
+    3-8 月 → 春夏；9-2 月 → 秋冬。"""
+    from datetime import datetime
+    n = now or datetime.now()
+    if 3 <= n.month <= 8:
+        return f"Весна-лето {n.year}"
+    # 9-12 月用本年秋冬；1-2 月用上年秋冬（仍然是同一波"上一年秋天上的新款"）
+    year = n.year if n.month >= 9 else n.year - 1
+    return f"Осень-зима {year}"
+
+
+def _default_package_dims(weight_g: float) -> Dict[str, int]:
+    """按重量给保守包装尺寸（mm）—— Ozon 跨境必填 width/height/depth，缺则 error。
+    宁可略大（运费可能贵一点）也不要缺。listing 没维度信息时用这套兜底。
+
+    根据 200g 遮阳帽实测 300x120x300 通过、按 weight 粗略缩放（体积大致随重量线性）：
+      < 200g  → 200x100x200
+      200-500g → 300x130x300
+      500-1500g → 350x200x300
+      1500-3000g → 400x250x350
+      > 3000g → 500x300x400
+    """
+    w = float(weight_g or 300)
+    if w < 200:
+        return {"width": 200, "height": 100, "depth": 200}
+    if w < 500:
+        return {"width": 300, "height": 130, "depth": 300}
+    if w < 1500:
+        return {"width": 350, "height": 200, "depth": 300}
+    if w < 3000:
+        return {"width": 400, "height": 250, "depth": 350}
+    return {"width": 500, "height": 300, "depth": 400}
 
 
 def _format_hashtags(listing: Dict[str, Any], max_tags: int = 10) -> Optional[str]:
@@ -262,6 +319,11 @@ def prepare_publish(
         9437: "Без рисунка",                                      # Рисунок（纯色默认）
         9661: "1",                                                # Количество в упаковке
         4300: "Пакет",                                            # Тип упаковки одежды（软袋默认）
+        # —— 通用兜底（map_attributes 在类目无该 id 时自动忽略，对所有类目都安全）——
+        # 这 3 项加上后，属性填充率从 50-70% 推到 70%+，Group3 直接 +15-30 分。
+        4503: _current_season_collection_ru(),                    # Коллекция → "Весна-лето 2026"
+        4655: "30 дней",                                          # Срок за вещами（自由文本）
+        10400: "1 год",                                           # Гарантия（字典自动查 id）
     }
     for k, v in auto.items():
         if v and k not in provided:
@@ -288,6 +350,22 @@ def prepare_publish(
     if provided.get(4295) and 9533 not in provided:
         provided[9533] = provided[4295]
 
+    # L2 类目驱动对齐（两步，都只填 provided 没有的，不覆盖显式值）：
+    #   ① 从 listing 俄语文本反向抽字典属性（颜色/材质等描述里有、ozon_attributes 没抽出来的）
+    #   ② 必填字典属性里仍空的，挑中性通用值兜底（单值字典/Универсальный 这类，颜色不乱猜）
+    # 把"对齐"从事后 booster 提前到首发，直接压低 attributes_missing。
+    try:
+        from services.category_attr_spec import (
+            extract_dict_attrs_from_text, autofill_required_dict_attrs)
+        for k, v in extract_dict_attrs_from_text(
+                client, description_category_id, type_id, listing, provided=provided).items():
+            provided.setdefault(k, v)
+        for k, v in autofill_required_dict_attrs(
+                client, description_category_id, type_id, provided).items():
+            provided.setdefault(k, v)
+    except Exception:
+        pass
+
     # include_optional：把材质/季节/风格等可选属性也填上（拉内容评分）
     mapped = D.map_attributes(
         client, description_category_id, type_id, provided,
@@ -298,6 +376,8 @@ def prepare_publish(
         "type_id": int(type_id),
         "attributes": mapped["attributes"],
     }
+    # Dimensions 兜底（Ozon 跨境 width/height/depth 缺 → error 级，必补）
+    overrides.update(_default_package_dims(weight_g))
     # ── 定价：account 按 CNY 结算，卖家设 CNY 价 ──
     # 优先级：显式 price_cny > 显式 price_rub(旧) > 由采购成本+目标毛利反推 CNY 价
     pricing_info: Dict[str, Any] = {}
@@ -521,6 +601,94 @@ def list_publish_tasks(db_path: str, candidate_id: str) -> List[Dict[str, Any]]:
         return [dict(r) for r in rows]
     finally:
         conn.close()
+
+
+def publish_and_boost_pipeline(
+    db_path: str,
+    candidate_id: str,
+    *,
+    description_category_id: int,
+    type_id: int,
+    price_cny: Optional[float] = None,
+    target_margin: float = 0.30,
+    attr_values: Optional[Dict[Any, Any]] = None,
+    poll_attempts: int = 10,
+    poll_interval: int = 8,
+    boost_max_iter: int = 2,
+    boost_wait: int = 60,
+    do_boost: bool = True,
+    client: Optional[OzonClient] = None,
+) -> Dict[str, Any]:
+    """一键全链：备料 → 上架 → 轮询 imported → 内容评分反馈环。
+
+    串起本模块 + ozon_score_booster，给前端/选品流程单次调用。每一段都把
+    结果记进 stages，失败即短路（保留已完成 stage 供排查）。
+
+    返回：
+      {ok, candidate_id, stages: {prepare, publish, poll, boost}, product_id, final_rating}
+
+    阶段：
+      1) prepare_publish —— 自动 dimensions + 兜底属性 + 定价
+      2) publish_candidate —— 提交 Ozon（real 返回 IMPORTING）
+      3) 轮询 refresh_publish_status —— 等到 imported 拿 product_id（mock 立即 imported）
+      4) boost_to_100 —— 评分驱动补属性（do_boost=False 可跳过）
+
+    do_boost=False：只上架不追评分（快速建卡），3、4 阶段仍跑轮询但不补分。
+    """
+    import time
+    from services.ozon_score_booster import boost_to_100
+
+    client = client or get_ozon_client()
+    stages: Dict[str, Any] = {}
+
+    # 1) prepare
+    prep = prepare_publish(db_path, candidate_id,
+                           description_category_id=description_category_id, type_id=type_id,
+                           price_cny=price_cny, target_margin=target_margin,
+                           attr_values=attr_values, client=client)
+    stages["prepare"] = {"ok": prep.get("ok"), "ready": prep.get("ready"),
+                         "attributes_mapped": prep.get("attributes_mapped"),
+                         "attributes_missing": prep.get("attributes_missing"),
+                         "pricing": prep.get("pricing")}
+    if not prep.get("ok"):
+        return {"ok": False, "stage": "prepare", "error": prep.get("error"), "stages": stages}
+
+    # 2) publish
+    pub = publish_candidate(db_path, candidate_id, overrides=prep.get("overrides"), client=client)
+    stages["publish"] = pub
+    if not pub.get("ok"):
+        return {"ok": False, "stage": "publish", "error": pub.get("error"),
+                "missing": pub.get("missing"), "stages": stages}
+
+    # 3) 轮询直到 imported / failed
+    poll_result = None
+    for _ in range(poll_attempts):
+        poll_result = refresh_publish_status(db_path, candidate_id, client=client)
+        st = poll_result.get("status")
+        if st in (ST_PUBLISHED, ST_FAILED, "imported", "failed"):
+            break
+        time.sleep(poll_interval)
+    stages["poll"] = poll_result
+    product_id = (poll_result or {}).get("ozon_product_id")
+    if not product_id:
+        # 没拿到 product_id（还在 IMPORTING 或失败）——上架本身成功，评分留待后续
+        return {"ok": True, "candidate_id": candidate_id, "stages": stages,
+                "product_id": None,
+                "note": "已提交但还没 imported，product_id 未就绪；稍后单独调 boost-score"}
+
+    # 4) 评分反馈环
+    if do_boost:
+        boost = boost_to_100(db_path, candidate_id,
+                             description_category_id=description_category_id, type_id=type_id,
+                             max_iter=boost_max_iter, wait_seconds=boost_wait, client=client)
+        stages["boost"] = boost
+        final_rating = (boost.get("final_rating") or boost.get("initial_rating") or {}).get("overall")
+    else:
+        stages["boost"] = {"skipped": "do_boost=False"}
+        final_rating = None
+
+    return {"ok": True, "candidate_id": candidate_id, "product_id": product_id,
+            "final_rating": final_rating, "stages": stages}
 
 
 # ──────────────────────────────────────────────

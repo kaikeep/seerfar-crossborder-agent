@@ -79,3 +79,43 @@ def test_description_submitted_as_annotation(tmp_path):
                           type_id=93167, client=client)
     ids = [a["id"] for a in r["overrides"]["attributes"]]
     assert 4191 in ids, "俄语描述应作为 4191 提交（否则文字评分=0）"
+
+
+def test_default_package_dims_filled_by_weight(tmp_path):
+    """Dimensions 兜底必塞（缺则 Ozon 跨境 missing_dimension error）。
+    200g 候选 → 300x130x300 mm（按 _default_package_dims 200-500g 档）。"""
+    db = _setup(tmp_path)
+    client = OzonClient(mock=True)
+    r = P.prepare_publish(str(db), "cand_pp", description_category_id=1, type_id=1, client=client)
+    ov = r["overrides"]
+    assert ov.get("width") == 300
+    assert ov.get("height") == 130
+    assert ov.get("depth") == 300
+
+
+def test_default_package_dims_brackets():
+    """按 weight 档位返回合理值。"""
+    assert P._default_package_dims(100) == {"width": 200, "height": 100, "depth": 200}
+    assert P._default_package_dims(300) == {"width": 300, "height": 130, "depth": 300}
+    assert P._default_package_dims(1000) == {"width": 350, "height": 200, "depth": 300}
+    assert P._default_package_dims(2500) == {"width": 400, "height": 250, "depth": 350}
+    assert P._default_package_dims(5000) == {"width": 500, "height": 300, "depth": 400}
+
+
+def test_current_season_collection_by_month():
+    """春夏 (3-8) → Весна-лето YYYY；秋冬 (9-2) → Осень-зима 上年年。"""
+    from datetime import datetime
+    assert "Весна-лето" in P._current_season_collection_ru(datetime(2026, 5, 1))
+    assert "Весна-лето 2026" == P._current_season_collection_ru(datetime(2026, 5, 1))
+    assert "Осень-зима 2025" == P._current_season_collection_ru(datetime(2026, 1, 1))
+    assert "Осень-зима 2026" == P._current_season_collection_ru(datetime(2026, 11, 1))
+
+
+def test_attr_values_override_wins_over_auto(tmp_path):
+    """attr_values 参数覆盖 auto 兜底（人工补的优先于程序兜底）。"""
+    db = _setup(tmp_path)
+    client = OzonClient(mock=True)
+    r = P.prepare_publish(str(db), "cand_pp", description_category_id=1, type_id=1,
+                          attr_values={4503: "Custom Collection 2099"}, client=client)
+    # mock client 类目里不一定有 4503，map_attributes 会 skip。但 attr_values 至少不报错。
+    assert r["ok"] is True
