@@ -2,6 +2,8 @@
 
 这组文档是当前项目的长期架构资产，用来支撑你未来从事 Agent 应用开发。
 
+> 2026-06-08 复核：这组 Agent 文档偏架构/方法论，当前实现状态请先看 `OVERVIEW.md`、`PROJECT_STRUCTURE.md`、`PROJECT.md` 和 `TESTING.md`。当前全量 616 个 pytest item 已通过，但生产上线前仍需收敛 Web 生成资产、API_BASE、写接口鉴权、SQLite/Postgres 统一、图片托管依赖和 Ozon 真实凭证。最新口径是：业务工作流和规则关口优先，LLM 只作为节点工具。
+
 建议先读：
 
 1. `AGENT_APP_ULTIMATE_INDEX.md`

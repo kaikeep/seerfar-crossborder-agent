@@ -1,8 +1,9 @@
 # OpenClaw 执行器规范
 
-> 版本：2026-06-05  
+> 版本：2026-06-08
 > 定位：定义 OpenClaw 在跨境电商 Agent OS 中的角色、通信方式、抓取策略、失败恢复和部署建议。  
 > 核心判断：OpenClaw 是浏览器执行器，不是主系统。
+> 当前边界：FastAPI/DB 仍是唯一业务状态源；OpenClaw 接入前应先收紧 API 鉴权、worker token、回调幂等和数据库运行时配置。OpenClaw 只负责执行/回传观察，不负责替代 DecisionGate 做发布、重试、拒绝等业务判断。
 
 ---
 

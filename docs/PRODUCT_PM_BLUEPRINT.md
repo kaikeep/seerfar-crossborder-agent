@@ -1,8 +1,8 @@
 # 跨境电商运营 Agent 系统：产品全景蓝图
 
-> 日期：2026-06-06  
+> 日期：2026-06-08
 > 视角：顶级产品经理 / 业务架构 / 端到端流程梳理  
-> 项目定位：面向 Ozon / Wildberries 跨境电商运营的“选品到上架到反馈学习”Agent 操作系统。
+> 项目定位：面向 Ozon / Wildberries 跨境电商运营的“选品到上架到反馈学习”工作流系统；LLM 是节点能力，不是所有状态推进的全局裁判。
 
 ---
 
@@ -16,6 +16,7 @@
 2. 用 Agent 从类目机会里生成候选品。
 3. 给候选品找 1688 货源。
 4. 算跨境/本土履约利润。
+5. 用规则型决策关口判断是否继续、重试、等待人工、只预览或允许发布。
 5. 自动生成俄语商品卡和图片 brief。
 6. 让运营审核后发布到 Ozon。
 7. 把真实销售、退货、人工决策反馈回系统，逐步形成长期记忆和选品偏好。
@@ -807,8 +808,8 @@ mindmap
 14. **接口契约和文档有漂移**  
    文档写得很全，但部分“规划态”已经被描述得像“完成态”，需要标注真实状态。
 
-15. **测试环境不完整**  
-   当前本机 `py -m pytest` 因缺 `fastapi/sqlalchemy` 无法收集；`ruff` 也缺。说明开发环境还没一键可验证。
+15. **测试环境需要标准化**
+   标准 conda 环境 `C:\Users\yunchen12\miniconda3\envs\pycharm_project\python.exe -m pytest backend\tests -q --tb=short` 已通过 616 个 pytest item；但系统 `py` 仍可能指向不含依赖的 Python，`ruff` 未安装时无法跑静态检查，沙箱临时目录也可能触发 pytest `PermissionError`。
 
 ---
 
@@ -819,9 +820,10 @@ mindmap
 1. 统一数据库真源：明确本地 SQLite / 生产 Postgres 的边界，运行时代码必须吃 `DATABASE_URL`。
 2. 收紧鉴权：所有写操作、外部发布、导入、流水线、编排器必须有角色权限。
 3. 修复导入契约和幂等：尤其是 `category_daily`、`sku_keyword`、Top100 重导。
-4. 固化测试环境：提供一条能跑通 pytest/ruff 的标准命令。
+4. 固化测试环境：把已验证的 pytest 命令、dev 依赖安装和 ruff 命令写进一键脚本/CI。
 5. 修复选品 snapshot 逻辑：默认只取最新快照。
 6. 把 `decision_event` 真正接入前端人工决策动作。
+7. 补一个统一 `DecisionGate`：把缺数据、低置信度、异常重试、发布确认、模型未就绪这些运行时判断收口成可审计规则。
 
 ### P1：把“链路”变成“工作台”
 
@@ -833,8 +835,8 @@ mindmap
 
 ### P2：把“自动化”变成“可学习”
 
-1. OPE 离线评估：IPS/SNIPS/DR 估计器。
-2. 偏好模型：基于 `decision_event` 训练 accept/reject 概率。
+1. OPE 离线评估：`ope.py` 已有 IPS/SNIPS v1，继续补 DR、置信区间和有效样本量报告。
+2. 偏好模型：`preference_model.py` 已有 logistic v1，等 `decision_event` 样本量足够后训练 accept/reject 概率。
 3. Scorer 权重自动校准，但必须保留人工审核。
 4. OpenClaw 真抓取稳定化：登录、验证码、重试、HTML/截图留痕。
 5. Ozon 订单回流：真实履约、库存、退货、利润闭环。
@@ -870,4 +872,3 @@ mindmap
 ```
 
 做到这一步，这个项目就会从“功能很多的内部系统”变成“真正能持续学习的跨境运营平台”。
-

@@ -1,6 +1,6 @@
 # 项目全景文档 · OVERVIEW
 
-> 截至 **2026-06-03** · 一份"脊柱文档"——围绕项目的核心定义,把全部代码、现状、限制、路线串成一条线。
+> 截至 **2026-06-08** · 一份"脊柱文档"——围绕项目的核心定义,把全部代码、现状、限制、路线串成一条线。
 > 想快速了解项目从这份看;架构细节看 [PROJECT.md](../PROJECT.md),文件地图看 [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md)。
 > 凡涉及"做完了多少"一律**诚实标注**:🟢已建可用 / 🟡地基已铺未坐实 / 🔴卡外部依赖。
 
@@ -8,7 +8,7 @@
 
 ## 0. 一句话定义(北极星)
 
-> **面向长周期稀疏反馈的跨境运营决策 Agent —— 用运营采纳行为建模选品隐蔽性偏好,并以反事实评估缓解决策反馈偏差。**
+> **面向长周期稀疏反馈的跨境运营工作流系统 —— 用规则型决策关口保证流程可控,用运营采纳行为建模选品隐蔽性偏好,并以反事实评估缓解决策反馈偏差。**
 
 这句话是整个项目的脊柱。下面所有内容都是它的展开或支撑。
 
@@ -56,10 +56,11 @@
 | 层 | 职责 | 代码位置 | 用 LLM? |
 |---|---|---|---|
 | **固定代码层** | 能不能做:导入/评分/利润/汇率/履约 | `services/` `tools/` `db/` | ❌ 确定性 |
-| **判断层** | 该不该做:选品/找货源/写 listing | `agents/`(~10 业务 Agent) | ✅ LLM |
+| **工作流决策层** | 能否继续、是否重试、是否等人、是否发布 | `candidate_status` / `orchestrator` / 未来 `DecisionGate` | ❌ 规则优先 |
+| **LLM 节点层** | 文本、语义、开放式分析:选品解释/找货源/listing | `agents/`(~10 业务 Agent) | ✅ 节点使用 |
 | **记忆+学习层** | 做完复盘:反馈/记忆/反思/校准/归因 | `memory_service` `decision_service` `feedback_service` `reflection` `exploration` `selection_coverage` | 🟡 规则为主 |
 
-> **一句话分权**:代码管"能不能",记忆决策管"该不该",(未来 OpenClaw)管"你怎么指挥"。
+> **一句话分权**:规则/状态机管"能不能继续",LLM 管"文本和开放式判断",记忆/反馈管"下次怎么更准",(未来 OpenClaw)管"你怎么指挥"。
 
 ### 3.2 七层架构(对应设计中的 I/O 分层,见 IO_PORTS.md)
 
@@ -68,7 +69,8 @@
 | 交互入口(OpenClaw 操作台) | 🅿️ 延后,现用看板+REST 代替 |
 | 调度执行(定时+重试) | 🟢 |
 | 感知(市场/供应链/历史) | 🟢 市场供应链 · 🔴 真实回流 |
-| 决策大脑(LLM/Planner) | 🟢 本地 · 可切 DeepSeek |
+| 决策关口(规则/状态机) | 🟡 已有状态机 · 待统一 DecisionGate |
+| LLM 节点(DeepSeek/Ollama/Planner) | 🟢 可用 · 不是全局裁判 |
 | 执行(Sourcing/利润/Listing) | 🟢 上半场 · 🟡 上架 |
 | 记忆(情景+经验+衰减) | 🟢 |
 | 反思(归因,样本足转定量) | 🟡 描述统计已通,定量模型待数据 |
@@ -77,11 +79,11 @@
 
 ## 3.5 AI / 模型分工(DeepSeek / OpenAI)
 
-> 单一真源:每个 AI 调用点用哪个模型、什么类型、贵不贵。**一句话:DeepSeek 管所有文本,OpenAI 只生图,两者不重叠;算账类一律无 AI。**
+> 单一真源:每个 AI 调用点用哪个模型、什么类型、贵不贵。**一句话:DeepSeek/Ollama 管文本和语义节点,OpenAI 只生图;算账、状态推进、缺项校验、重试、发布确认一律优先走规则。**
 
 **命名陷阱**:代码里 `agents/openai_client.py` 的 `OpenAICompatClient` 是"OpenAI **协议**"客户端,**服务的是 DeepSeek**(DeepSeek 用 OpenAI 协议),不是 OpenAI 模型;真·OpenAI 只在 `services/image_gen.py`。
 
-### DeepSeek —— 文本大脑(高频、便宜、主力)
+### DeepSeek / Ollama —— 文本节点(高频、便宜、可切换)
 `LLM_PROVIDER=deepseek` 时所有 LLM 文本调用走它:
 
 | 调用点 | 类型 | 干什么 |
@@ -90,7 +92,7 @@
 | ProductSelectionAgent | 一次判断 | 从候选挑 + 理由 |
 | SourcingReActAgent | ReAct 循环 | 自主选工具找 1688 货源 |
 | ListingAgent | 两阶段生成 | 俄语商品卡(标题/关键词/卖点/详情/图 brief) |
-| PlannerAgent | ReAct 调度 | 固定工具集内选下一步 |
+| PlannerAgent | ReAct 调度 | 固定工具集内做开放式规划；不替代发布/重试/暂停规则 |
 | compare_product_similarity | 一次打分 | 商品同款相似度 0–1 |
 | categorize_reason(可选) | 一次分类 | 拒绝理由归类(默认走规则) |
 
@@ -140,16 +142,16 @@ backend/
 │              ├─ ollama_client / openai_client / fallback_client / llm_config
 │              │   → provider 可切:ollama(本地) | deepseek | openai。切换纯 env。
 │              └─ product_selection / sourcing_react / listing_agent / orchestrator / planner
-├─ services/    <!--stat:services-->27<!--/stat--> 个服务:
+├─ services/    <!--stat:services-->35<!--/stat--> 个服务:
 │              ├─ 固定:seerfar_importer / category_scorer / profit_calculator / exchange_rate / mode_advisor
 │              ├─ 学习:memory_service / decision_service / feedback_service / reflection /
 │              │        exploration / decision_insights / scorer_calibrator / selection_coverage
 │              └─ 外部:ozon_client / ozon_publisher / image_gen / image_host(R2托管) / notifier / keyword_enrichment
 ├─ tools/       sourcing_tools(8 个 1688 找货源工具)+ tool_registry
 ├─ db/          27 表(SQLAlchemy models = schema 真源)
-├─ routers/     111 端点(agents / fulfillment / memory / ozon / ops)
+├─ routers/     <!--stat:endpoints-->126<!--/stat--> 端点(agents / fulfillment / memory / ozon / ops)
 ├─ daily_pipeline.py   把上面串成每天一条龙
-└─ tests/       <!--stat:test_files-->44<!--/stat--> 文件 / <!--stat:tests-->549<!--/stat--> 测试(~12s 全过,conda env pycharm_project)
+└─ tests/       <!--stat:test_files-->55<!--/stat--> 文件 / <!--stat:tests-->616<!--/stat--> 测试(本机约 30-40s 全过,conda env pycharm_project)
 
 前端:  4 个 HTML 看板(选品漏斗 / 机会榜 / 候选回放 / 履约)
 数据:  6 张 Seerfar CSV → SQLite 主库 + 1.7 万类目树
@@ -197,7 +199,8 @@ backend/
 2. **反馈延迟 + 偏好漂移**:长周期使 credit assignment 难;运营判据随时间漂移 → OPE 方差大。
 3. **幸存者偏差根源未除**:只录 A 级是数据采集习惯问题,代码只能测量(体检)+ 榨干已有负信号(reject),**消不掉**——必须靠"录入非 A 级 + 探索持续跑"。
 4. **基建超前于业务**:Docker/K8s/监控全套但单人自用未上线;广度压过深度,是"乱"的来源之一。
-5. **唯一硬阻塞**:**Ozon 卖家凭证** → 没它就没真实上架/订单/反馈,学习闭环空转。
+5. **工程配置和运行态存在漂移**:Web 镜像依赖未跟踪生成资产;静态页写死 localhost;K8s/Postgres 配置已写,但运行时代码仍大量 raw SQLite;`AUTH_ENABLED=true` 也未覆盖所有写接口。
+6. **唯一业务硬阻塞**:**Ozon 卖家凭证 + 类目/属性 + 图片公网托管** → 没它就没真实稳定上架/订单/反馈,学习闭环空转。
 
 ---
 
@@ -225,8 +228,10 @@ decision_event(采纳) → decision_insights/reflection(建模偏好)
 |---|---|---|---|
 | **P0** | 打通 Ozon 上架 → 真实订单/反馈回流 | 给学习闭环"加油",所有地基瞬间有意义 | Ozon 卖家凭证 |
 | **P0** | 反馈录入破幸存者偏差:也录非 A 级 + 探索持续跑 | 偏差根源,不破则 OPE/建模都不可信 | 采集习惯 |
-| **P1** | **离线 OPE 评估器**(IPS/SNIPS/DR + 有效样本量/置信区间) | 把定义"反事实评估"四个字坐实成可调函数;**不卡外部凭证,现在能建** | 无 |
-| **P1** | 偏好模型(样本足后):logistic/树,从 decision_event 学 accept 概率 | 把定义"建模偏好"坐实 | 等样本量 |
+| **P0** | 收敛生产部署硬门槛:Web 生成资产、API_BASE、鉴权覆盖、SQLite/Postgres 统一、图片托管依赖 | 防止"本机可跑,上线即断" | 工程收敛 |
+| **P1** | 统一 `DecisionGate`：缺数据/低置信度/异常/重试/等待人工/发布确认 | 这是工作流落地的核心，不依赖 LLM | 无 |
+| **P1** | 离线 OPE 评估器：当前 `ope.py` 已有 IPS/SNIPS 脚手架，下一步补 DR/置信区间 | 把定义"反事实评估"四个字坐实成可调函数 | 需要 propensity + reward |
+| **P1** | 偏好模型：当前 `preference_model.py` 已有 logistic v1，真实训练等 `decision_event` 样本 | 把定义"建模偏好"坐实 | 等样本量 |
 | **P2** | 收敛重叠的学习子系统(reflection/insights/calibrator/coverage)成一条清晰链路 | 降复杂度,治"乱" | 无 |
 | **P2** | seerfar_importer 字段解析器测试(数据总入口,零专项测试) | 解析错=下游全脏 | 无 |
 | **P3** | OpenClaw 操作台(只读+触发版) | 自然语言运营 | 建议 P0 后 |
@@ -239,7 +244,7 @@ decision_event(采纳) → decision_insights/reflection(建模偏好)
 - **LLM 模型**:本地 Ollama 只 pull 了 `deepseek-r1:14b`,agent 默认 `qwen3.5:latest` → 本地跑需设 `LLM_MODEL=deepseek-r1:14b`;**切 DeepSeek API 只需** `LLM_PROVIDER=deepseek` + `DEEPSEEK_API_KEY`(纯 env,不动 agent)。
 - **生图**:默认 mock;设 `IMAGE_PROVIDER=openai` + `OPENAI_API_KEY` → listing 自动生图。
 - **⚠️ .env 加载**:后端**只在 startup 时读 .env**(`core.load_env_file`)→ **改完 `.env` 必须重启服务器**才生效。曾因此实际跑在本地 qwen3.5 而非 DeepSeek;验证办法:`SELECT model_name FROM agent_report ORDER BY id DESC LIMIT 1`。
-- **测试**:`<conda python> -m pytest backend/tests -q`(<!--stat:tests-->549<!--/stat--> 测试,~12s)。
+- **测试**:`<conda python> -m pytest backend/tests -q`(<!--stat:tests-->616<!--/stat--> 测试,本机约 30-40s)。
 - **git 代理**(Windows):报 `via 127.0.0.1` = 代理端口不对;`git config --global --get http.proxy` 对齐实际监听端口(本机实测活端口 15236)。
 
 ---

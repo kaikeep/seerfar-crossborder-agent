@@ -4,6 +4,10 @@
 
 > **一句话现状**：选品看板主线**可跑**；找货源 / 上架 / 履约 / 学习闭环是已搭好的进阶能力，**部分 mock、部分待接线**。
 
+> **2026-06-08 文档同步**：全量 pytest 当前为 `616` 个 item / `55` 个测试文件，使用 `C:\Users\yunchen12\miniconda3\envs\pycharm_project\python.exe` 可跑通；代码规模约 `35` 个 service / `126` 个 API 端点。生产化仍有几个明确前置：Web 镜像需要处理 `selection_data.js` / `data/` 生成资产，静态页 `API_BASE=localhost` 只适合本机开发，写接口鉴权覆盖需补齐，K8s/Postgres 配置还没有和运行时代码完全统一，图片托管真实上传需要 `IMAGE_HOST_*` + `boto3`。
+>
+> **架构口径校准**：当前项目优先是“规则型业务工作流 + 决策关口 + 少量 LLM 节点工具”，不是让 DeepSeek 统一决策一切。利润、发布缺项、重试、暂停、人工确认、模型就绪度这些都应走确定性规则；LLM 主要负责文本生成、语义理解和开放式分析。
+
 ---
 
 ## ⚡ MVP：先把「选品看板」跑起来（不依赖 LLM）
@@ -49,7 +53,7 @@ cd backend; uvicorn main:app --reload --port 8000
 - 🔴 **执行层对账**（上架提交 vs Ozon 实际生效内容回读）：待 Ozon 凭证（Step 8）。预估售价已落库，数据前置就位。
 
 **⚠️ 注意事项**
-- **项目当前不是 git 仓库** —— 改动 / 删除不可逆，建议尽快 `git init`。
+- **项目当前已有 Git 仓库**，但存在生成/数据类未跟踪资产；提交或构建前先确认 `selection_data.js`、`categoryTree.txt`、`data/mapping/*` 等文件的来源和处理方式。
 - **两套评分**：看板 4 级（`build_selection_data.py`）vs 后端 5 级（`category_scorer.py`），算法 / 阈值不同、勿混用；**MVP 走后端那套**。
 - **LLM 模型**：代码默认 `provider=deepseek`（DeepSeek API，`.env` 设 `DEEPSEEK_API_KEY` 即用 `deepseek-chat`）。想用本地 Ollama：`LLM_PROVIDER=ollama` + `LLM_MODEL=deepseek-r1:14b`。切换是纯 env，不改 agent。
 
@@ -131,7 +135,7 @@ project2/
 ├── docs/                       # 专项文档（数据源 / IO / 部署 / 结构）
 ├── deploy/                     # Docker / K8s / Prometheus / Grafana
 └── backend/                    # Agent 系统
-    ├── agents/                 # 业务 Agent + Planner 决策大脑 + LLM client 抽象
+    ├── agents/                 # 业务 Agent + 可选 Planner + LLM client 抽象
     ├── services/               # 评分 / 利润 / 反馈 / 校准 / 记忆 / 反思 / 探索 / 履约 …
     ├── tools/                  # ReAct 工具集（找货源，openclaw 钩子已留）
     ├── auth/ tasks/ db/ migrations/ tests/

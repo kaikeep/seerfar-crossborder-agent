@@ -1,7 +1,9 @@
 # Agent 应用开发垫脚石：项目自洽架构与长期路线
 
-> 版本：2026-06-05  
+> 版本：2026-06-08
 > 定位：这不是当前代码的逐行说明，而是一份面向未来的 Agent 应用开发架构文档。它贴着当前项目的感觉，但目标是帮助你建立一套长期自洽、可复用、可对外讲清楚的 Agent 应用方法论。
+> 复核边界：本文是长期路线和方法论。当前代码已通过 616 个 pytest item，但生产上线仍需收敛 Web 生成资产、同源 API_BASE、写接口鉴权覆盖、SQLite/Postgres 运行时统一、图片托管依赖与 Ozon 真实凭证/类目属性。
+> 最新架构口径：先把工作流、状态机和决策关口做清楚，再把 LLM 放进需要文本/语义/生成的节点。
 
 ---
 
@@ -130,7 +132,7 @@ flowchart TD
 | 模块 | 长期角色 | 是否合理 |
 |---|---|---|
 | FastAPI | 主系统、状态中心、业务 API | 合理，应继续强化 |
-| SQLite / 未来 Postgres | 候选、任务、供应商、发布、记忆 | MVP 合理，生产建议 Postgres |
+| SQLite / 生产数据库 | 候选、任务、供应商、发布、记忆 | MVP 可用；生产前必须让运行时代码真正吃 `DATABASE_URL`，避免 SQLite/Postgres 双库 |
 | Sourcing Agent | 找货源推理层 | 合理，但真实抓取应交给 OpenClaw |
 | Listing Agent | 俄语文案和视觉生成 | 合理 |
 | Ozon Publisher | 上架执行层 | 有基础，但需要 prepare/preview/confirm |
@@ -565,7 +567,7 @@ OpenClaw -> POST /api/openclaw/callback
 
 - 部署复杂度更高。
 
-结论：**本地 SQLite，生产 Postgres。**
+结论：**本地可以 SQLite，生产数据库必须统一到同一个 `DATABASE_URL` 数据访问层。** 不能只让 K8s/Alembic 指向 Postgres，而业务代码继续 raw SQLite。
 
 ---
 
@@ -1096,7 +1098,7 @@ Ozon 上架是高风险动作。
 
 上线前必须做：
 
-1. `AUTH_ENABLED=true`
+1. `AUTH_ENABLED=true`，并补齐所有写接口的 `require(...)` 权限依赖。
 2. 设置 `AUTH_TOKENS` 或 JWT。
 3. 收紧 `ALLOWED_ORIGINS`。
 4. OpenClaw worker 使用专用 token。
@@ -1309,7 +1311,7 @@ LLM 用在语言、判断、归纳和解释上。
 
 ```text
 主系统：FastAPI
-数据库：本地 SQLite，生产 Postgres
+数据库：本地可 SQLite，生产统一 `DATABASE_URL`，避免 SQLite/Postgres 双库
 任务：本地 BackgroundTasks，生产 Celery + Redis + Beat
 执行器：OpenClaw，本地/国内机器优先
 交互：自研 Web 操作台

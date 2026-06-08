@@ -1,7 +1,9 @@
 # Seerfar 数据源字典与审计
 
-> 截至 **2026-06-01** · 基于真实 CSV（`data/date_now/`）+ 导入器（`backend/services/seerfar_importer.py`）逐项核对。
+> 截至 **2026-06-08** · 基于真实 CSV（`data/date_now/`）+ 导入器（`backend/services/seerfar_importer.py`）逐项核对。
 > 目的：讲清 6 张 Seerfar 报表**真实是什么粒度、哪些被消化、解析对不对、有哪些认知坑**。
+
+> 资产边界：本文描述的数据文件多为运行时/生成/导出资产，不等同于干净 Git checkout 中一定存在。`selection_data.js`、`categoryTree.txt`、`data/mapping/*` 等资产在 Docker/CI/生产环境中需要明确生成、提交、挂载或下载策略。偏好模型/OPE 不能替代数据采集；没有 `decision_event` 和真实反馈时只能报告未就绪。
 
 ## 一句话结论
 

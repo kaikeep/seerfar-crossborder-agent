@@ -1,6 +1,8 @@
 # Seerfar 跨境电商运营 Agent 系统 — 完整功能清单
 
-> 截至 **2026-05-30** · 俄罗斯 Ozon / Wildberries 跨境电商**选品 → 找货源 → 算利润 → 生成俄语 listing → 履约跟单 → 补货决策**的运营 Agent 系统，含长期记忆 + 自主决策层。
+> 截至 **2026-06-08** · 俄罗斯 Ozon / Wildberries 跨境电商**选品 → 找货源 → 算利润 → 生成俄语 listing → 履约跟单 → 补货决策**的运营 Agent 系统，含长期记忆 + 工作流决策关口。
+>
+> 文档同步说明：当前功能回归通过，但生产部署仍需先补齐 Web 静态数据生成、前端同源 API_BASE、写接口鉴权覆盖、SQLite/Postgres 运行时统一、图片托管依赖等工程项。功能完成度和生产就绪度分开看。当前架构口径是“规则型工作流为主，LLM 是节点能力工具”，不是让 DeepSeek 统一决策所有动作。
 
 ---
 
@@ -8,12 +10,12 @@
 
 1. [项目定位与场景](#1-项目定位与场景)
 2. [系统架构](#2-系统架构)
-3. [数据库（25 张表）](#3-数据库25-张表)
-4. [Agent 层（含 Planner 决策大脑）](#4-agent-层)
-5. [Service 层（14 个服务）](#5-service-层14-个服务)
+3. [数据库（27 张表）](#3-数据库27-张表)
+4. [Agent 层（含可选 Planner）](#4-agent-层)
+5. [Service 层（35 个服务）](#5-service-层35-个服务)
 6. [Tool 层（ReAct 工具 + Planner agent-as-tool）](#6-tool-层)
-7. [API 端点全清单（98 个）](#7-api-端点全清单98-个)
-8. [前端（5 个 HTML 模块）](#8-前端)
+7. [API 端点全清单（约 126 个）](#7-api-端点全清单约-126-个)
+8. [前端（4 个 HTML 模块）](#8-前端)
 9. [命令行工具（8 个脚本）](#9-命令行工具8-个脚本)
 10. [自动化与运维](#10-自动化与运维)
 11. [可观测性与测试](#11-可观测性与测试)
@@ -50,12 +52,12 @@
 | 5 | 利润 + 物流测算 | ✅ | `services/profit_calculator.py` + `services/platform_config.py` |
 | 6 | 跨境 vs 本土模式判定 | ✅ | `services/mode_advisor.py` + 双费率 + listing 注入 |
 | 7 | 俄语商品卡 + 图片 brief | ✅ | `agents/listing_agent.py` 两阶段生成 |
-| **8** | **上架到 Ozon** | 🔴 | **未实现** — 没接 Ozon Seller API |
-| **9** | **跟单履约（订单/仓/物流）** | 🔴 | **未实现** — 无 `order` / `inventory` / `shipment` 表 |
-| 10 | 复盘销量/退货/评价 | 🟡 | `services/feedback_service.py` 手工回填 + 对账已通；自动回流待接 API |
-| 11 | 好品补货 / 差品淘汰 | 🟡 | `category_pool` 4 池 + 状态机（缺补货 Agent） |
+| **8** | **上架到 Ozon** | 🟡 | `services/ozon_client.py` / `ozon_publisher.py` / `routers/ozon.py` 已有 mock/real 分支；真实生产卡 Ozon 凭证、类目/属性、图片公网托管 |
+| **9** | **跟单履约（订单/仓/物流）** | 🟡 | `sales_order` / `shipment` / `inventory_item` + `fulfillment_dashboard.html` 已建；真实平台订单回流未接 |
+| 10 | 复盘销量/退货/评价 | 🟡 | `services/feedback_service.py` 手工回填 + 对账已通；自动回流待接 Ozon/运营数据 |
+| 11 | 好品补货 / 差品淘汰 | 🟡 | `restock_advisor.py` + 库存/反馈规则已建；真实库存扣减和采购执行还需收紧 |
 
-**当前覆盖**：6/11 ✅ + 2/11 🟡 + 3/11 🔴。**上半场（选品→商品卡）已闭环；下半场（上架→履约→复盘）整层未建。**
+**当前覆盖**：7/11 ✅ + 4/11 🟡。**上半场（选品→商品卡）可闭环；下半场（上架→履约→复盘）已建接入层和表格级能力，但真实凭证、订单回流、图片托管、库存执行还没完全坐实。**
 
 ### 1.4 用户场景
 
@@ -96,7 +98,7 @@
 └──────────────────────┬───────────────────────────────────┘
                        ▼
 ┌──────────────────────────────────────────────────────────┐
-│  数据存储层 — SQLite + WAL（25 张表，含 RBAC/履约/记忆）  │
+│  数据存储层 — SQLite + WAL（27 张表，含 RBAC/履约/记忆/发布/决策）│
 └──────────────────────┬───────────────────────────────────┘
                        ▼
 ┌──────────────────────────────────────────────────────────┐
@@ -124,7 +126,7 @@
 └──────────────────────┬───────────────────────────────────┘
                        ▼
 ┌──────────────────────────────────────────────────────────┐
-│  API 层 — FastAPI（98 个端点）                            │
+│  API 层 — FastAPI（约 126 个端点）                         │
 └──────────────────────┬───────────────────────────────────┘
                        ▼
 ┌──────────────────────────────────────────────────────────┐
@@ -143,13 +145,13 @@
 | 数据库 | SQLite 3（WAL 模式 + busy_timeout） |
 | LLM | Ollama 本地推理（qwen3.5 / qwen3 / deepseek-r1） |
 | 前端 | 纯 HTML + Vanilla JS + Chart.js（无构建工具） |
-| 测试 | pytest（65 个单元测试） |
+| 测试 | pytest（<!--stat:tests-->616<!--/stat--> 个 item / <!--stat:test_files-->55<!--/stat--> 个测试文件） |
 | 调度 | Windows Task Scheduler + .bat |
 | 通知 | 钉钉 Webhook + SMTP |
 
 ---
 
-## 3. 数据库（25 张表）
+## 3. 数据库（27 张表）
 
 ### 3.1 主数据（不变的元数据）
 
@@ -223,7 +225,7 @@ product_candidate ──→ sourcing_task ──→ supplier_candidate
 
 ## 4. Agent 层
 
-> 10 个 Agent（基础设施基类 + 业务 Agent + Planner 决策大脑）。详细基类说明如下。
+> 10 个 Agent（基础设施基类 + 业务 Agent + 可选 Planner）。详细基类说明如下。工作流推进、异常处理、发布确认等优先由规则和状态机控制，LLM 不作为唯一运行时裁判。
 
 ### 4.1 基础设施层（3 个）
 
@@ -329,7 +331,7 @@ DISCOVERED/SELECTED
 - 强制详情结构 3 段（场景→信任→CTA）
 - 失败时 3 次自动重试（temp 0.4 → 0.2 → 0.1）
 
-### 4.x `agents/planner.py` — `PlannerAgent`（决策大脑）
+### 4.x `agents/planner.py` — `PlannerAgent`（可选规划器）
 
 继承 `ReActBaseAgent`，**把现有 agent/service 包成工具**，让 LLM 自主决定下一步调度谁——与写死的 orchestrator 状态机并存互补。
 
@@ -337,11 +339,11 @@ DISCOVERED/SELECTED
 - 决策前 recall 历史记忆（避免重蹈覆辙），决策后 write_memory 沉淀经验
 - 短期记忆由 ReAct 的 messages 累积承载；步骤轨迹落 `sourcing_tool_call`（task 前缀 `plan_`）
 - 端点 `POST /api/agents/plan`（异步）
-- ⚠️ 依赖本地 LLM；默认模型 `qwen3.5:latest`，本地只有 deepseek-r1 时需设 `LLM_MODEL`
+- ⚠️ 依赖 LLM；适合开放式规划、解释和文本型判断，不适合替代利润阈值、发布缺项、重试策略、人工确认等确定性决策关口。
 
 ---
 
-## 5. Service 层（14 个服务）
+## 5. Service 层（35 个服务）
 
 ### 5.1 `services/profit_calculator.py` — `ProfitCalculator`
 独立、确定性、无 LLM 的利润计算服务。
@@ -364,7 +366,7 @@ DISCOVERED/SELECTED
 - 黄金价格带 300-1500₽（高单价反而扣分，太低也扣分）
 
 ### 5.3 `services/daily_pipeline.py` — `DailyPipeline`
-4 阶段串联流水线：**Import → Score → Selection → Orchestrate**
+6 段串联流水线：**Import → Score → Selection → Explore → Orchestrate → Reflect**
 
 - 每阶段可单独跳过 (`do_import` / `do_score` / `do_selection` / `do_orchestrate`)
 - 智能候选拾取：`do_selection=False` 时自动从 DB 捞 SELECTED 候选
@@ -430,8 +432,10 @@ Seerfar 平台 CSV → 数据库 ETL。
 - **`reflection.py`** — 反思引擎：`decision_event` 情景 → 经验条目，含强化/推翻/剪枝 + 时间衰减；接 Stage5。
 - **`decision_insights.py`** — 决策画像：动作分布 + 拒绝理由归类 + 接受/拒绝特征均值对比（用 reject 负样本发现隐性判据）。
 - **`selection_coverage.py`** — 幸存者偏差体检 + **ML 就绪度门闸**（四条腿：样本量 / 等级多样性 / 成败多样性 / 探索 overlap），`GET /api/analysis/selection-coverage`。
+- **`preference_model.py`** — 轻量逻辑回归偏好模型，基于 `decision_event` 学 `P(accept|features)`；当前代码可训练/预测，但真实库 `decision_event=0`，只能报告未就绪。
+- **`ope.py`** — 离线反事实评估脚手架，支持 logged / score_rule / preference_model 目标策略与 IPS/SNIPS 指标；当前可运行但需要带 propensity 的真实决策日志。
 
-> 其余服务：`mode_advisor`（跨境本土判定）/ `platform_config`（OZON/WB 费率）/ `seerfar_client`（Seerfar Open API）/ `keyword_enrichment`（关键词富化）。
+> 其余服务：`mode_advisor`（跨境本土判定）/ `platform_config`（OZON/WB 费率）/ `seerfar_client`（Seerfar Open API）/ `keyword_enrichment`（关键词富化）/ `category_attr_spec`（Ozon 类目属性规格）/ `ozon_score_booster`（内容评分反馈补属性）。
 
 ### 5.10 `tools/sourcing_tools.py` — 工具模块（详见 §6）
 
@@ -462,7 +466,7 @@ SourcingReActAgent 可调用的工具集，每个工具有 schema + 执行函数
 
 ---
 
-## 7. API 端点全清单（98 个）
+## 7. API 端点全清单（约 126 个）
 
 ### 7.1 健康与系统
 
@@ -635,7 +639,7 @@ SourcingReActAgent 可调用的工具集，每个工具有 schema + 执行函数
 
 ## 8. 前端
 
-> 5 个 HTML 模块。
+> 4 个 HTML 模块。
 
 ### 8.0 `fulfillment_dashboard.html` — 下半场运营看板（5-30 新增）
 履约/补货/库存/记忆可视化：总览 KPI + 补货决策表（彩色徽章）+ 订单/物流 + 库存（低库存高亮）+ Agent 记忆流。含"填充演示数据"按钮（走真实 API 建候选→库存→订单→反馈）。
@@ -792,7 +796,7 @@ py backup_db.py restore <file.db>
 
 ## 11. 可观测性与测试
 
-### 11.1 单元测试（65 个）
+### 11.1 单元测试（<!--stat:tests-->616<!--/stat--> 个 pytest item）
 
 ```
 backend/tests/
@@ -802,7 +806,7 @@ backend/tests/
 ├── test_similarity.py           16 个测试（2 类）
 └── test_category_scorer.py      16 个测试（4 类）
 
-运行：cd backend && py -3 -m pytest tests/ -v
+运行：`C:\Users\yunchen12\miniconda3\envs\pycharm_project\python.exe -m pytest backend\tests -q --tb=short`
 全部通过 0.33s（无 LLM 调用，全 mock/确定性）
 ```
 
@@ -916,7 +920,7 @@ py -3 -m uvicorn main:app --reload --port 8000
 
 ### 13.2 启动前端
 
-直接用浏览器打开 `dashboard.html` 或 `react_replay.html` 即可（API_BASE = http://localhost:8000/api）。
+本机开发可直接用浏览器打开 `dashboard.html` 或 `react_replay.html`，但当前静态页仍写死 `API_BASE = http://localhost:8000` / `http://localhost:8000/api`。部署到 Docker/Nginx 或远端域名时必须改为同源相对路径（如 `/api`），否则用户浏览器会访问自己机器的 localhost。
 也可挂任意静态文件服务器。
 
 ### 13.3 Ollama 配置
@@ -963,7 +967,7 @@ EXCHANGE_RATE_SOURCE=open.er-api.com
 | Service | 7 个 |
 | ReAct 工具 | 8 个 |
 | 命令行脚本 | 8+ |
-| 单元测试 | 65 个，0.33s 全过 |
+| 单元测试 | <!--stat:tests-->616<!--/stat--> 个 pytest item，约 30-40s 全过 |
 | 前端 HTML | 3 个，共 8000+ 行 |
 | 入库真实数据 | 700+ 行 Seerfar |
 | 类目树 | 17,073 个（OZON 三级） |

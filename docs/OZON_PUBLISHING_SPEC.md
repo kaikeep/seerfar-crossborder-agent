@@ -1,14 +1,22 @@
 # Ozon 上架规范
 
-> 版本：2026-06-05  
+> 版本：2026-06-08
 > 定位：定义从 READY_FOR_REVIEW 到 Ozon real PUBLISHED 的发布前准备、预览、人工确认、提交、轮询和失败恢复流程。  
 > 核心原则：真实上架不可逆，必须 prepare -> preview -> confirm -> publish。
+
+> 2026-06-08 工程复核：Ozon mock/real 接入层、发布任务表、类目属性规格、内容评分反馈补属性环均已存在；真实稳定发布仍卡在卖家凭证、类目/属性必填项、图片公网托管、合同币种/库存/仓库校验。图片托管代码使用 `IMAGE_HOST_*` 与 `boto3`，当前部署环境变量仍有 `S3_*` 口径，且 API requirements 未列 `boto3`；上线前必须统一。
 
 ---
 
 ## 1. 为什么上架必须单独规范
 
 Listing 生成成功，不代表可以上架。
+
+2026-06-08 当前口径：
+
+- `category_attr_spec.py` 负责读取目标类目的真实属性表，并对必填字典属性做保守自动补齐。
+- `ozon_score_booster.py` 负责发布后读取内容评分，按 Ozon 提示补属性并重提。
+- 这些能力是发布质量辅助，不等于绕过人工确认；真实发布仍必须走 prepare -> preview -> confirm -> publish。
 
 一个候选可能已经有：
 

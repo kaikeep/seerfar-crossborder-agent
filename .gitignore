@@ -64,3 +64,14 @@ codex_pytest_tmp_*/
 tmp_pytest_run*/
 pytest-cache-files-*/
 /image/
+
+# SQLite 运行时文件
+*.db-wal
+*.db-shm
+# 大数据 dump / 临时文件
+categoryTree.txt
+_csvhdr.txt
+/data/
+# 根目录 scratch 测试
+backend/test_image_upload.py
+backend/test_video.py
