@@ -19,7 +19,6 @@ from .base_agent import BaseAgent
 
 class CategoryStrategyAgent(BaseAgent):
     REPORT_TYPE = "category_strategy"
-    DEFAULT_MODEL = "qwen3.5:latest"
     TEMPERATURE = 0.3
 
     def build_system_prompt(self) -> str:
@@ -156,7 +155,7 @@ class CategoryStrategyAgent(BaseAgent):
             top_keywords = conn.execute(
                 "SELECT keyword, monthly_search_heat, monthly_search_growth, avg_price "
                 "FROM category_keyword_daily "
-                "WHERE platform=? AND category_id=? "
+                "WHERE platform=? AND category_id=? AND keyword NOT LIKE '#%' "  # 滤掉 hashtag 标签词
                 "ORDER BY monthly_search_heat DESC LIMIT 10",
                 (platform, category_id),
             ).fetchall()

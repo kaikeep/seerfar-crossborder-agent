@@ -23,7 +23,6 @@ from .base_agent import BaseAgent
 
 class ProductSelectionAgent(BaseAgent):
     REPORT_TYPE = "product_selection"
-    DEFAULT_MODEL = "qwen3.5:latest"
     TEMPERATURE = 0.3
     # 选品时 recall 长期偏好（不做品牌货/优先轻小件…）注入 prompt，体现"该不该做"
     USE_MEMORY = True
@@ -240,6 +239,14 @@ class ProductSelectionAgent(BaseAgent):
         conn = sqlite3.connect(self.db_path)
         conn.row_factory = sqlite3.Row
         try:
+            # snapshot_date=None 时解析成最新一天，否则下面的
+            # (? IS NULL OR cd.snapshot_date=?) 会把该类目【所有历史快照】JOIN 进来 → 候选重复+新旧混
+            if snapshot_date is None:
+                r = conn.execute(
+                    "SELECT MAX(snapshot_date) FROM category_daily WHERE platform=?",
+                    (platform,),
+                ).fetchone()
+                snapshot_date = r[0] if r and r[0] else None
             sql = (
                 "SELECT "
                 "  t.category_id, t.cn_title, t.ru_title, t.level, t.path_cn, "
@@ -361,6 +368,14 @@ class ProductSelectionAgent(BaseAgent):
         conn = sqlite3.connect(self.db_path)
         try:
             for c in pool:
+                # 去重防无限堆积：该类目已有任何候选(入选/历史/池)就跳过，不重复入池。
+                # 池子规模因此锁在"distinct 类目"量级，而非每日 +N 无限增长。
+                cat_id = c.get("category_id")
+                if cat_id and conn.execute(
+                    "SELECT 1 FROM product_candidate WHERE platform=? AND category_id=? LIMIT 1",
+                    (platform, cat_id),
+                ).fetchone():
+                    continue
                 cid = f"pool_{datetime.now().strftime('%Y%m%d')}_{uuid.uuid4().hex[:8]}"
                 extra = {
                     "market_data": {

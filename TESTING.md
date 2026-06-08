@@ -1,13 +1,14 @@
 # Seerfar 跨境电商运营 Agent 系统 — 完整测试文档
 
-> 截至 **2026-06-02** · 单元测试 **421 个 / 36 文件，~12s 全过**、集成测试清单、回归测试用例库、性能基准、故障排查。
+> 截至 **2026-06-08** · 单元测试 **<!--stat:tests-->616<!--/stat--> 个 / <!--stat:test_files-->55<!--/stat--> 文件，约 30-40s 全过**、集成测试清单、回归测试用例库、性能基准、故障排查。
 >
 > ⚠️ 解释器：本项目跑在 conda env `pycharm_project`，**不是系统 `py`（那是空的 3.14）**。
-> 跑测试用：`C:\Users\yunchen12\miniconda3\envs\pycharm_project\python.exe -m pytest tests/`
+> 跑测试用：`C:\Users\yunchen12\miniconda3\envs\pycharm_project\python.exe -m pytest backend\tests -q --tb=short`
 > 下文示例里的 `py -3` 为历史写法，按上面的解释器替换。
+> 2026-06-08 复核：沙箱内 pytest 可能因为 Windows 临时目录权限报 `PermissionError`；在本机正常权限下全量测试通过。当前 conda 环境未安装 `ruff`，要复刻 CI lint 需先安装 `backend/requirements-dev.in`。
 >
 > 📌 §3「单元测试详细清单」是**最初 5 个文件（89 个）的明细快照**，未随新增测试逐条更新。
-> 当前 33 个测试文件见 §1.2，明细以代码为准。6-01/6-02 新增选品学习闭环测试：test_exploration / test_reflection / test_selection_memory_scope / test_daily_pipeline_reflect / test_daily_pipeline_explore / test_selection_coverage / test_selection_pool。
+> 当前 <!--stat:test_files-->55<!--/stat--> 个测试文件见 §1.2，明细以代码为准。6-01/6-02 之后新增了端点 smoke、Ozon/OpenClaw、图片/视频、同步文档统计等覆盖；逐项清单以 `backend/tests/` 为准。
 
 ---
 
@@ -34,19 +35,19 @@
 
 | 维度 | 数值 |
 |------|------|
-| 单元测试文件 | 36 个 |
-| 单元测试用例 | **421 个** |
+| 单元测试文件 | <!--stat:test_files-->55<!--/stat--> 个 |
+| 单元测试用例 | **<!--stat:tests-->616<!--/stat--> 个** |
 | 全部跑完耗时 | **~12s** |
 | 通过率 | **100%** |
 | 外部依赖 | 0（LLM 全 mock，无网络） |
-| 测试代码总行数 | ~600 行 |
+| 测试代码总行数 | ~5,800 行 |
 
 ### 1.2 测试文件结构
 
 ```
-backend/tests/   （36 文件 / 421 测试）
+backend/tests/   （<!--stat:test_files-->55<!--/stat--> 文件 / <!--stat:tests-->616<!--/stat--> pytest item）
 ├── conftest.py                    pytest 配置：把 backend/ 加入 sys.path
-│  ── 最初 5 个（§3 有明细）──
+│  ── 下列为代表性文件；完整列表以 `backend/tests/` 和 `pytest --collect-only` 为准 ──
 ├── test_profit_calculator.py      利润计算确定性逻辑
 ├── test_json_repair.py            LLM 输出 JSON 修复器
 ├── test_similarity.py             商品相似度（LLM + n-gram）
@@ -67,6 +68,8 @@ backend/tests/   （36 文件 / 421 测试）
 ├── test_exchange_rate.py          汇率服务 5 级兜底链（mock，不打网络）
 ├── test_image_gen.py              生图接口：mock 默认 + OpenAI 可选 + 失败回退
 ├── test_llm_model_resolution.py   get_client 模型解析：切 DeepSeek 纯 env
+├── test_image_host.py             图片公网托管：S3 兼容上传 + 透传 + 失败回退
+├── test_video_gen.py              图片→轮播视频：ffmpeg 命令构建 + 失败回退（mock）
 │  ── 下半场 + 记忆决策（5-30 新增）──
 ├── test_fulfillment.py            履约：订单/物流/库存 + 状态联动 + 扣库存
 ├── test_memory.py                 长期记忆：recall/dedup/反馈反思
@@ -90,7 +93,7 @@ backend/tests/   （36 文件 / 421 测试）
 ```
 ┌──────────────────────────────────────────────────────┐
 │  L1 单元测试（自动化，每次提交跑）                      │  ← 本文档主体
-│  ✅ 421 个，100% 通过，~12s                            │
+│  ✅ <!--stat:tests-->616<!--/stat--> 个，100% 通过，约 30-40s             │
 ├──────────────────────────────────────────────────────┤
 │  L2 集成测试（半自动，需后端起服务 + DB）              │  ← §6
 │  📋 14 个手工清单，约 20 分钟跑完                       │
@@ -110,39 +113,39 @@ backend/tests/   （36 文件 / 421 测试）
 ### 2.1 基础环境
 
 ```powershell
-# 依赖（一次性）
-py -3 -m pip install pytest pytest-cov
+# 依赖（一次性；推荐在 pycharm_project conda 环境内安装）
+C:\Users\yunchen12\miniconda3\envs\pycharm_project\python.exe -m pip install -r backend\requirements.txt
+C:\Users\yunchen12\miniconda3\envs\pycharm_project\python.exe -m pip install -r backend\requirements-dev.in
 
-# 进入测试目录
-cd C:\Users\yunchen12\Desktop\project2\backend
+# 在项目根目录运行
+cd C:\Users\yunchen12\Desktop\project2
 ```
 
 ### 2.2 常用命令
 
 | 命令 | 用途 |
 |------|------|
-| `py -3 -m pytest tests/ -v` | **跑全部测试 + 详细输出**（推荐） |
-| `py -3 -m pytest tests/ -q` | 紧凑输出 |
-| `py -3 -m pytest tests/test_profit_calculator.py -v` | 单文件 |
-| `py -3 -m pytest tests/ -k "platform"` | 按关键字过滤 |
-| `py -3 -m pytest tests/ -k "test_wb_profit_rate_lower"` | 单个测试 |
-| `py -3 -m pytest tests/ --tb=short` | 简短失败信息 |
-| `py -3 -m pytest tests/ -x` | 第一个失败即停 |
-| `py -3 -m pytest tests/ --cov=services --cov=agents` | **覆盖率报告** |
-| `py -3 -m pytest tests/ --cov --cov-report=html` | HTML 报告 → `htmlcov/index.html` |
+| `C:\Users\yunchen12\miniconda3\envs\pycharm_project\python.exe -m pytest backend\tests -q --tb=short` | **跑全部测试**（当前已验证） |
+| `C:\Users\yunchen12\miniconda3\envs\pycharm_project\python.exe -m pytest backend\tests -v` | 详细输出 |
+| `C:\Users\yunchen12\miniconda3\envs\pycharm_project\python.exe -m pytest backend\tests\test_profit_calculator.py -v` | 单文件 |
+| `C:\Users\yunchen12\miniconda3\envs\pycharm_project\python.exe -m pytest backend\tests -k "platform"` | 按关键字过滤 |
+| `C:\Users\yunchen12\miniconda3\envs\pycharm_project\python.exe -m pytest backend\tests -k "test_wb_profit_rate_lower"` | 单个测试 |
+| `C:\Users\yunchen12\miniconda3\envs\pycharm_project\python.exe -m pytest backend\tests -x` | 第一个失败即停 |
+| `C:\Users\yunchen12\miniconda3\envs\pycharm_project\python.exe -m pytest backend\tests --cov=backend\services --cov=backend\agents` | 覆盖率报告 |
+| `C:\Users\yunchen12\miniconda3\envs\pycharm_project\python.exe -m pytest backend\tests --cov --cov-report=html` | HTML 报告 → `htmlcov/index.html` |
 
 ### 2.3 期望输出
 
 ```
 ============================= test session starts =============================
-collected 89 items
+collected 616 items
 
-tests/test_category_scorer.py::TestClamp::test_within_range PASSED       [  1%]
+backend/tests/test_category_scorer.py::TestClamp::test_within_range PASSED       [  1%]
 tests/test_category_scorer.py::TestClamp::test_below_zero PASSED         [  2%]
 ...
-tests/test_similarity.py::TestCompareProductSimilarity::test_match_level_boundaries PASSED [100%]
+backend/tests/test_sync_doc_stats.py::test_markers_are_synced PASSED [100%]
 
-============================= 89 passed in 0.46s ==============================
+============================= 616 passed in ~36s ==============================
 ```
 
 ### 2.4 CI 集成（可选）
@@ -400,7 +403,7 @@ OZON / Wildberries 多平台支持的核心验证。
 |------|------|
 | **不依赖 Ollama** | `unittest.mock.patch("tools.sourcing_tools._llm_similarity")` |
 | **不依赖网络** | ProfitCalculator 测试用 `use_live_fx=False` 跳过汇率 API |
-| **不依赖数据库** | 当前 89 个测试 0 个写 DB |
+| **历史快照不依赖数据库** | §3 的最初 89 个测试明细里 0 个写 DB；当前完整测试集已有 DB/API/迁移相关覆盖 |
 | **不依赖文件系统** | 不读 CSV / 不读 backup |
 
 ### 4.2 确定性原则
@@ -692,14 +695,14 @@ py backup_db.py backup
 
 # 验证
 py backup_db.py verify data/backups/<file.db>
-# 期望: 显示 25 张表 + 各表行数
+# 期望: 显示 27 张表 + 各表行数
 
 # 故意删一条记录
 sqlite3 data/seerfar.db "DELETE FROM category_pool WHERE id=1"
 
 # 恢复
 py backup_db.py restore data/backups/<file.db>
-# 期望: 自动先备份当前库 + 恢复成功 + 验证 25 张表存在
+# 期望: 自动先备份当前库 + 恢复成功 + 验证 27 张表存在
 ```
 
 ---
@@ -894,7 +897,7 @@ py backup_db.py restore data/backups/<file.db>
 ## 测试统计速查
 
 ```
-单元测试:           421 个 / 36 文件
+单元测试:           <!--stat:tests-->616<!--/stat--> 个 / <!--stat:test_files-->55<!--/stat--> 文件
 全部通过耗时:        ~12 秒
 通过率:              100%
 外部依赖:            0（全 mock）
@@ -919,5 +922,5 @@ py backup_db.py restore data/backups/<file.db>
 
 ---
 
-> 文档生成于 **2026-05-27** · 涵盖 5-22 / 5-25 / 5-26 / 5-27 四个工作日的全部测试交付物。
-> 跑测试：`cd backend && py -3 -m pytest tests/ -v`
+> 文档最初生成于 **2026-05-27**，当前统计已在 **2026-06-08** 同步。
+> 跑测试：`C:\Users\yunchen12\miniconda3\envs\pycharm_project\python.exe -m pytest backend\tests -q --tb=short`

@@ -302,6 +302,68 @@ class ProfitCalculator:
         )
 
 
+    # ──────────────────────────────────────────────
+    # 反推：给定采购成本 + 目标毛利 → 该在 Ozon 设的 CNY 售价
+    # （跨境账户按 CNY 结算，卖家直接设 CNY 价；买家看到的卢布由 Ozon 汇率换算）
+    # ──────────────────────────────────────────────
+    def price_for_margin(
+        self,
+        purchase_price_cny: float,
+        weight_g: float,
+        target_margin: float = 0.30,
+        commission_rate: Optional[float] = None,
+        round_to: int = 1,
+    ) -> Dict[str, Any]:
+        """求达到 target_margin 所需的 CNY 售价（账户结算币）。
+
+        毛利率 = (S − 固定成本 − S×变动费率) / S = target
+          → S = 固定成本 / (1 − 变动费率 − target)
+        固定成本/变动费率口径与 calculate() 完全一致（同费率、同模式）。
+        返回 {sell_price_cny, target_margin, fixed_cost_cny, variable_rate,
+              implied_buyer_rub（买家约付卢布）, breakdown, feasible}。
+        """
+        cfg = self.cfg
+        commission = commission_rate if commission_rate is not None else cfg.commission_rate
+
+        first_mile_cny = (weight_g / 1000.0) * cfg.first_mile_per_kg_cny * cfg.first_mile_factor
+        fx_loss_cny = purchase_price_cny * cfg.fx_loss_rate
+        fixed_cost = (purchase_price_cny + cfg.domestic_shipping_cny + first_mile_cny
+                      + fx_loss_cny + cfg.consolidation_cny + cfg.warehouse_cny)
+        var_rate = commission + cfg.ad_reserve_rate + cfg.return_loss_rate
+
+        denom = 1.0 - var_rate - target_margin
+        if denom <= 0:
+            return {"feasible": False,
+                    "reason": f"变动费率{var_rate:.0%}+目标毛利{target_margin:.0%}≥100%，无解",
+                    "fixed_cost_cny": round(fixed_cost, 2), "variable_rate": round(var_rate, 4)}
+
+        sell_cny = fixed_cost / denom
+        if round_to and round_to > 1:
+            import math
+            sell_cny = math.ceil(sell_cny / round_to) * round_to
+        implied_rub = (sell_cny / cfg.rub_to_cny) if cfg.rub_to_cny > 0 else None
+
+        return {
+            "feasible": True,
+            "sell_price_cny": round(sell_cny, 2),
+            "target_margin": target_margin,
+            "fixed_cost_cny": round(fixed_cost, 2),
+            "variable_rate": round(var_rate, 4),
+            "implied_buyer_rub": round(implied_rub, 0) if implied_rub else None,
+            "fx_rate_used": cfg.rub_to_cny,
+            "mode": cfg.mode,
+            "platform": cfg.platform,
+            "breakdown": {
+                "purchase": round(purchase_price_cny, 2),
+                "domestic_shipping": cfg.domestic_shipping_cny,
+                "first_mile": round(first_mile_cny, 2),
+                "consolidation": cfg.consolidation_cny,
+                "warehouse": cfg.warehouse_cny,
+                "fx_loss": round(fx_loss_cny, 2),
+            },
+        }
+
+
 # 模块级便捷函数（保留旧调用约定）
 _default_calculator = ProfitCalculator()
 _platform_calculators: Dict[str, "ProfitCalculator"] = {}

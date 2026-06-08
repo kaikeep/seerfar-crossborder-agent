@@ -374,6 +374,29 @@ class SeerfarImporter:
         )
         return cur.lastrowid
 
+    def _purge_prior_imports(self, conn, table: str, data_type: str, current_raw_id: int) -> int:
+        """幂等：重导【同一文件】(按 file_hash + data_type) 前，删掉它上次导入留下的所有行。
+
+        按 raw_file_id 关联删，所以：
+          - 含未匹配类目(category_id NULL/空串)的行也一起清，根治 INSERT OR REPLACE 对 NULL
+            不去重、未匹配行每次重导累积的脏数据；
+          - data_type 区分，Market(category_keyword) 与 Hashtag(category_hashtag) 共表也互不误删；
+          - 只删这个文件自己的历史行，不碰别的文件/数据源。
+        返回删除涉及的历史导入条数。
+        """
+        cur = conn.execute("SELECT file_hash FROM raw_import_file WHERE id=?", (current_raw_id,)).fetchone()
+        file_hash = cur[0] if cur else None
+        if not file_hash:
+            return 0
+        prior = [r[0] for r in conn.execute(
+            "SELECT id FROM raw_import_file WHERE platform=? AND data_type=? AND file_hash=? AND id<>?",
+            (self.platform, data_type, file_hash, current_raw_id),
+        ).fetchall()]
+        if prior:
+            ph = ",".join("?" * len(prior))
+            conn.execute(f"DELETE FROM {table} WHERE raw_file_id IN ({ph})", prior)
+        return len(prior)
+
     # ════════════════════════════════════════════════
     # category_daily
     # ════════════════════════════════════════════════
@@ -386,6 +409,7 @@ class SeerfarImporter:
         conn = sqlite3.connect(self.db_path)
         try:
             raw_id = self._record_import(conn, csv_path, "category_daily", snapshot_date, len(rows), "running")
+            self._purge_prior_imports(conn, "category_daily", "category_daily", raw_id)
 
             for row in rows:
                 cn = row["_raw_cn"]
@@ -437,9 +461,10 @@ class SeerfarImporter:
         conn = sqlite3.connect(self.db_path)
         try:
             raw_id = self._record_import(conn, csv_path, "seller_top100", snapshot_date, len(rows), "running")
+            # 幂等：先删本文件上次导入的所有行（含未匹配类目，根治重导累积）
+            self._purge_prior_imports(conn, "seller_top100_daily", "seller_top100", raw_id)
 
-            # 因为单文件可能含多个类目，先删后插更复杂；采用直接 INSERT，靠 raw_file_id 区分
-            # 但为了重跑同一文件不重复，先按 (snapshot_date, raw_file_id) 不存在删除策略略
+            # 再按"同日期同类目"清一次：覆盖"换文件名/换内容但同类目"的旧数据（matched 行）
             # 简化：先 DELETE 同日期同类目的数据，再插入
             cat_to_delete: set = set()
             for row in rows:
@@ -504,6 +529,7 @@ class SeerfarImporter:
         conn = sqlite3.connect(self.db_path)
         try:
             raw_id = self._record_import(conn, csv_path, "category_keyword", snapshot_date, len(rows), "running")
+            self._purge_prior_imports(conn, "category_keyword_daily", "category_keyword", raw_id)
 
             # 同样：先按类目+日期清空，再插入
             cat_to_delete: set = set()
@@ -577,6 +603,7 @@ class SeerfarImporter:
         conn = sqlite3.connect(self.db_path)
         try:
             raw_id = self._record_import(conn, csv_path, "category_hashtag", snapshot_date, len(rows), "running")
+            self._purge_prior_imports(conn, "category_keyword_daily", "category_hashtag", raw_id)
 
             cat_to_delete: set = set()
             for row in rows:

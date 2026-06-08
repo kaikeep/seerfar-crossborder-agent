@@ -61,6 +61,7 @@ def test_no_fallback_by_default(clean_env):
 
 def test_deepseek_key_auto_enables_fallback(clean_env):
     # 主 ollama + 配了 DEEPSEEK_API_KEY → 自动用 DeepSeek 兜底
+    clean_env.setenv("LLM_PROVIDER", "ollama")   # 默认已是 deepseek，这里显式测 ollama 主+ds兜底
     clean_env.setenv("DEEPSEEK_API_KEY", "sk-auto")
     fb = _cfg().load_fallback_config()
     assert fb is not None

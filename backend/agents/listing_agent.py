@@ -69,7 +69,6 @@ def _mode_listing_guidance(mode: str) -> Dict[str, str]:
 
 class ListingAgent(BaseAgent):
     REPORT_TYPE = "listing"
-    DEFAULT_MODEL = "qwen3.5:latest"
     TEMPERATURE = 0.4   # 文案需要一点创造性
     NUM_CTX = 16384
     MAX_TOKENS = 4096
@@ -270,7 +269,7 @@ class ListingAgent(BaseAgent):
                 else:
                     kw_rows = conn.execute(
                         "SELECT keyword FROM category_keyword_daily "
-                        "WHERE platform=? AND category_id=? "
+                        "WHERE platform=? AND category_id=? AND keyword NOT LIKE '#%' "  # 滤掉 hashtag 标签词
                         "ORDER BY monthly_search_heat DESC LIMIT 20",
                         (cand_row["platform"], cat_id),
                     ).fetchall()
@@ -421,11 +420,42 @@ class ListingAgent(BaseAgent):
         # ───── Stage 2.5: 可选生图（IMAGE_PROVIDER=openai 才启用；默认 none → 不改行为）─────
         # 把 image_brief 逐条变成真实图片(image_assets)。失败绝不拖垮 listing。
         try:
-            from services.image_gen import provider_status, generate_for_briefs
+            from services.image_gen import (
+                provider_status, generate_for_briefs, localize_for_briefs)
             if provider_status()["provider"] == "openai":
-                merged["image_assets"] = generate_for_briefs(merged.get("image_brief") or [])
+                briefs = merged.get("image_brief") or []
+                # 取候选选定供应商的 1688 实拍图（图生图的参考图）
+                src_imgs: list = []
+                try:
+                    _cid = ctx.get("candidate_id")
+                    if _cid:
+                        _c = sqlite3.connect(self.db_path)
+                        _r = _c.execute(
+                            "SELECT raw_json FROM supplier_candidate WHERE candidate_id=? OR "
+                            "task_id IN (SELECT task_id FROM sourcing_task WHERE candidate_id=?) "
+                            "ORDER BY rank_no, final_score DESC LIMIT 1", (_cid, _cid)).fetchone()
+                        _c.close()
+                        if _r and _r[0]:
+                            _d = json.loads(_r[0])
+                            src_imgs = [u for u in (_d.get("images") or []) if u][:5]
+                except Exception:
+                    src_imgs = []
+                # 有 1688 实拍图 → 图生图(图+俄语文本配 brief)；否则 → 纯文生图兜底
+                assets = (localize_for_briefs(src_imgs, briefs) if src_imgs
+                          else generate_for_briefs(briefs))
+                # 生图后托管到公网，给每张补 hosted_url(host 关则透传)；Ozon 上架要公网 URL
+                from services import image_host
+                merged["image_assets"] = image_host.host_generated(assets)
+                # 可选：把图拼成轮播视频挂到 listing（OZON_AUTO_VIDEO=1 且有 ffmpeg；失败跳过）
+                import os as _os
+                if _os.environ.get("OZON_AUTO_VIDEO", "").strip() in ("1", "true", "True"):
+                    from services import video_gen
+                    b64s = [(a.get("image") or {}).get("b64_json") for a in assets]
+                    vurl = video_gen.make_and_host_from_b64_images([b for b in b64s if b])
+                    if vurl:
+                        merged["video_url"] = vurl
         except Exception as e:  # noqa: BLE001
-            print(f"[listing] 生图步骤跳过: {type(e).__name__}: {e}")
+            print(f"[listing] 生图/托管步骤跳过: {type(e).__name__}: {e}")
 
         elapsed = round(_time.time() - t0, 1)
         return {

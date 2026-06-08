@@ -39,24 +39,13 @@ from typing import Any, Dict, List, Optional, Tuple
 from .sourcing_react import SourcingReActAgent
 from .listing_agent import ListingAgent
 
-
-# ──────────────────────────────────────────────
-# 状态机定义
-# ──────────────────────────────────────────────
-STATE_TRANSITIONS: Dict[str, str] = {
-    "DISCOVERED":        "SOURCING",
-    "SELECTED":          "SOURCING",
-    "SOURCING":          "SOURCE_FOUND",
-    "SOURCE_FOUND":      "PROFIT_CHECKING",
-    "PROFIT_CHECKING":   "PROFIT_PASS",      # 实际由 calculator 决定 PASS/FAIL
-    "PROFIT_PASS":       "LISTING_PREPARING",
-    "LISTING_PREPARING": "READY_FOR_REVIEW",
-}
-
-# 终态：不能再继续推进
-TERMINAL_STATES = {
-    "READY_FOR_REVIEW", "REJECTED", "PROFIT_FAIL", "LISTED", "MONITORING",
-}
+# 状态机真源统一到 services.candidate_status（此前散在多处，易漂移）。
+# 保留 STATE_TRANSITIONS / TERMINAL_STATES 名字供 agents/__init__ + main.py 状态机端点引用。
+from services.candidate_status import (  # noqa: E402
+    TRANSITIONS as STATE_TRANSITIONS,
+    TERMINAL_STATES,
+    stage_of as _stage_of,
+)
 
 
 class EcommerceOperatingAgent:
@@ -135,14 +124,7 @@ class EcommerceOperatingAgent:
 
     @staticmethod
     def _stage_for_status(status: str) -> str:
-        mapping = {
-            "DISCOVERED": "selection", "SELECTED": "selection", "REJECTED": "selection",
-            "SOURCING": "sourcing", "SOURCE_FOUND": "sourcing",
-            "PROFIT_CHECKING": "profit", "PROFIT_PASS": "profit", "PROFIT_FAIL": "profit",
-            "LISTING_PREPARING": "listing", "READY_FOR_REVIEW": "listing",
-            "LISTED": "launched", "MONITORING": "launched",
-        }
-        return mapping.get(status, "unknown")
+        return _stage_of(status)
 
     # ──────────────────────────────────────────────
     # advance：推进一个状态

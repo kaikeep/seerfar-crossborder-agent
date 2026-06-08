@@ -17,7 +17,6 @@ from .base_agent import BaseAgent
 
 class CompetitorAnalysisAgent(BaseAgent):
     REPORT_TYPE = "competitor_analysis"
-    DEFAULT_MODEL = "qwen3.5:latest"
     TEMPERATURE = 0.3
 
     def build_system_prompt(self) -> str:

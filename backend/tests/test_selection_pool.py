@@ -37,6 +37,20 @@ def _pool_candidates(n, start_score=50):
     ]
 
 
+def test_save_pool_dedups_existing_categories(db):
+    """同类目已有候选 → 不重复入池(防每日无限堆积)。"""
+    agent = _agent(db)
+    first = agent._save_pool("OZON", _pool_candidates(3))   # cat_0..cat_2
+    assert len(first) == 3
+    second = agent._save_pool("OZON", _pool_candidates(3))  # 同样 cat_0..cat_2
+    assert second == []                                     # 全跳过
+    import sqlite3 as _s
+    conn = _s.connect(db)
+    n = conn.execute("SELECT COUNT(*) FROM product_candidate WHERE source_type='selection_pool'").fetchone()[0]
+    conn.close()
+    assert n == 3                                           # 没翻倍
+
+
 def test_save_pool_writes_discovered_rows(db):
     ids = _agent(db)._save_pool("OZON", _pool_candidates(3), criteria={"level": 3})
     assert len(ids) == 3 and all(i.startswith("pool_") for i in ids)

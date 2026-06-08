@@ -41,9 +41,6 @@ body{font-family:'PingFang SC','Microsoft YaHei',-apple-system,'Segoe UI',sans-s
 .meta-box{background:var(--accent-soft);border:1px solid #a7f3d0;border-radius:var(--radius-xs);padding:10px 12px;margin-top:14px;font-size:11px;color:var(--accent-dark);line-height:1.6}
 
 /* main */
-.page-header{background:var(--white);border-radius:var(--radius);padding:20px 24px;margin-bottom:16px;box-shadow:var(--shadow)}
-.page-header h1{font-size:22px;font-weight:700;letter-spacing:-.2px}
-.page-header .sub{font-size:12px;color:var(--muted);margin-top:6px}
 .kpi-row{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:16px}
 .kpi{background:var(--white);border-radius:var(--radius-sm);padding:14px 16px;box-shadow:var(--shadow)}
 .kpi .lbl{font-size:11px;color:var(--muted)}
@@ -167,22 +164,6 @@ tbody tr.row-A{background:linear-gradient(90deg,#ecfdf5 0%,white 12%)}
   </aside>
 
   <main id="main">
-    <div class="page-header">
-      <h1 id="pageTitle">类目机会</h1>
-      <div class="sub" id="pageSub">类目层 · 销售额/增长/竞争/利润/风险 加权评分</div>
-      <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-        <button id="runSelBtn" onclick="runSelection()"
-          style="padding:6px 14px;border:none;border-radius:6px;background:#2563eb;color:#fff;cursor:pointer;font-size:13px;">
-          ▶ 运行每日选品（生成候选）
-        </button>
-        <a href="react_replay.html"
-          style="padding:6px 14px;border:1px solid var(--line,#d1d5db);border-radius:6px;color:#374151;text-decoration:none;font-size:13px;">
-          → 候选执行台 (react_replay)
-        </a>
-        <span id="runSelMsg" style="font-size:12px;color:var(--muted,#6b7280)"></span>
-      </div>
-    </div>
-
     <div class="kpi-row" id="kpiRow"></div>
 
     <div id="diffBanner" style="display:none"></div>
@@ -289,6 +270,10 @@ async function addToCandidatePool(btn) {
 async function runSelection() {
   const btn = document.getElementById('runSelBtn');
   const msg = document.getElementById('runSelMsg');
+  if (!btn || !msg) {
+    _toast('每日选品入口已从当前看板移除', 'info');
+    return;
+  }
   if (!confirm('运行每日选品?\n流程: 导入今日CSV → 评分 → 选品(LLM,约30-60s)。\n生成的候选会出现在 react_replay 候选执行台。')) return;
   btn.disabled = true;
   const orig = btn.textContent;
@@ -713,8 +698,10 @@ function getFiltered() {
 }
 
 function render() {
-  document.getElementById('pageTitle').textContent = currentLayer.name;
-  document.getElementById('pageSub').textContent = currentLayer.desc;
+  const pageTitle = document.getElementById('pageTitle');
+  const pageSub = document.getElementById('pageSub');
+  if (pageTitle) pageTitle.textContent = currentLayer.name;
+  if (pageSub) pageSub.textContent = currentLayer.desc;
 
   // grade chips visible only for scored layers
   document.getElementById('gradeChips').style.display = currentLayer.scored ? 'flex' : 'none';

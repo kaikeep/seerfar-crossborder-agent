@@ -1,6 +1,7 @@
 # 选品漏斗看板（selection_dashboard）
 
 > 单文件离线看板，把 Seerfar 6 张表（类目 / 关键词 / 标签 / 商品 / 品牌 / 店铺）按"漏斗顺序"组织在一起，给运营每天上班用的入口。
+> 2026-06-08 复核：`selection_data.js` 是生成产物且当前被 gitignore；本机双击可用，Docker/CI/Web 镜像必须先运行生成器、提交产物、挂载产物，或改成运行时下载。这个看板是规则数据入口，不依赖 LLM；它的职责是把候选送进后端工作流。
 
 ---
 
@@ -12,7 +13,7 @@
 2. 跑一次 `python build_selection_data.py`
 3. 双击 `selection_dashboard.html`
 
-> 看板是只读的，不替代 backend Agent 的"找货源 / 算利润 / 写 listing"链路——它只负责把数据组织成"今天先看哪些 SKU"。
+> 看板是只读的，不替代 backend 工作流的"找货源 / 算利润 / 写 listing / 发布预览"链路——它只负责把数据组织成"今天先看哪些 SKU"。
 
 ---
 
@@ -22,7 +23,7 @@
 |------|------|
 | `selection_dashboard.html` | 单文件看板（HTML + CSS + JS） |
 | `build_selection_data.py` | 数据生成器（CSV → 评分 → JS） |
-| `selection_data.js` | 由生成器写出，`window.SEERFAR_DATA = {...}` |
+| `selection_data.js` | 由生成器写出，`window.SEERFAR_DATA = {...}`；当前是生成资产，不应假设干净仓库自带 |
 | `data/date_now/Seerfar-*.csv` | 数据源，6 个文件 |
 
 ---

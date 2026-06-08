@@ -206,19 +206,29 @@ async def request_logging_middleware(request, call_next):
 # ── 分域路由（routers/）：履约+补货 / 记忆决策 已抽出 ──
 from routers import agents as agents_router  # noqa: E402
 from routers import fulfillment as fulfillment_router  # noqa: E402
+from routers import gateway as gateway_router  # noqa: E402
 from routers import memory as memory_router  # noqa: E402
+from routers import openclaw as openclaw_router  # noqa: E402
 from routers import ozon as ozon_router  # noqa: E402
 from routers import seerfar as seerfar_router  # noqa: E402
 
 app.include_router(agents_router.router)
 app.include_router(fulfillment_router.router)
+app.include_router(gateway_router.router)
 app.include_router(memory_router.router)
+app.include_router(openclaw_router.router)
 app.include_router(ozon_router.router)
 app.include_router(seerfar_router.router)
 
 
 @app.on_event("startup")
 def on_startup():
+    import sys
+    # 加载项目根 .env（后端默认不读 .env！）。测试环境跳过，避免真凭证污染 mock 测试。
+    if "pytest" not in sys.modules:
+        from core import load_env_file
+        loaded = load_env_file()
+        log.info("startup.env_loaded", keys=loaded)
     init_db()
     log.info("startup.db_initialized", db_path=str(DB_PATH))
 
@@ -863,6 +873,7 @@ def category_keywords(
 
         cat_kw = c.execute(
             "SELECT * FROM category_keyword_daily WHERE platform=? AND category_id=? AND snapshot_date=? "
+            "AND keyword NOT LIKE '#%' "  # 滤掉 hashtag 标签词（只留真实搜索词）
             "ORDER BY monthly_search_heat DESC LIMIT ?",
             (platform, category_id, d, limit)
         ).fetchall()
@@ -1889,14 +1900,28 @@ def dashboard_llm_usage(days: int = 14):
                ORDER BY id DESC LIMIT 10"""
         ).fetchall()
 
-    # 模拟换不同 API 的成本估算（仅参考，按 1k tokens 单价）
+    # 成本估算（仅参考，按 1M tokens 单价；费率以各家官网为准）。
+    # 当前 provider/model 动态取自配置，避免写死过时标签。
     total_tokens = total["tokens_recent"] or 0
+    try:
+        from agents.llm_config import load_config
+        _cfg = load_config()
+        _cur = f"{_cfg.provider}:{_cfg.model}"
+        _is_local = _cfg.provider == "ollama"
+    except Exception:
+        _cur, _is_local = "未知", False
+    if _is_local:
+        _cur_label, _cur_cost = f"{_cur} (本地, 当前)", "免费"
+    else:
+        # deepseek-chat 约 $0.27/1M 输入（缓存未命中），仅作量级参考
+        _cur_label = f"{_cur} (当前, 约 $0.27/1M)"
+        _cur_cost = f"${total_tokens / 1_000_000 * 0.27:.4f}"
     cost_estimates = {
-        "ollama_qwen3.5 (本地, 当前)": "免费",
+        _cur_label: _cur_cost,
         "OpenAI GPT-4o-mini ($0.15/1M)": f"${total_tokens / 1_000_000 * 0.15:.4f}",
         "OpenAI GPT-4o ($2.50/1M)": f"${total_tokens / 1_000_000 * 2.50:.4f}",
-        "Claude 3.5 Sonnet ($3/1M)": f"${total_tokens / 1_000_000 * 3.0:.4f}",
-        "Claude 3.5 Haiku ($0.80/1M)": f"${total_tokens / 1_000_000 * 0.80:.4f}",
+        "Claude Sonnet ($3/1M)": f"${total_tokens / 1_000_000 * 3.0:.4f}",
+        "Claude Haiku ($0.80/1M)": f"${total_tokens / 1_000_000 * 0.80:.4f}",
     }
 
     return ok({

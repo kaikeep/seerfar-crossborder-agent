@@ -83,6 +83,155 @@ def test_build_item_price_override_wins():
     assert item["price"] == "1500"
 
 
+def test_build_item_auto_pulls_hosted_images():
+    """无 override 图片时，自动从 listing.image_assets 取已托管的公网 URL（接通图片管线）。"""
+    listing = {**_LISTING, "image_assets": [
+        {"image": {"hosted_url": "https://cdn/a.png", "url": "mock://x"}},
+        {"image": {"hosted_url": "https://cdn/b.png"}},
+        {"image": {"url": "mock://only-mock.png"}},   # 仅 mock → 不进真实上架
+    ]}
+    item = P.build_ozon_item({"candidate_id": "c"}, listing, None)
+    assert item["images"] == ["https://cdn/a.png", "https://cdn/b.png"]
+    assert item["primary_image"] == "https://cdn/a.png"
+
+
+def test_override_images_beat_assets():
+    listing = {**_LISTING, "image_assets": [{"image": {"hosted_url": "https://cdn/a.png"}}]}
+    item = P.build_ozon_item({"candidate_id": "c"}, listing, {"images": ["http://override/1.jpg"]})
+    assert item["images"] == ["http://override/1.jpg"]
+
+
+def test_vat_override_wins_over_env(monkeypatch):
+    monkeypatch.setenv("OZON_VAT", "0.1")
+    item = P.build_ozon_item({"candidate_id": "c"}, _LISTING, {"vat": "0.2"})
+    assert item["vat"] == "0.2"
+
+
+def test_vat_from_env(monkeypatch):
+    monkeypatch.setenv("OZON_VAT", "0.1")
+    item = P.build_ozon_item({"candidate_id": "c"}, _LISTING, None)
+    assert item["vat"] == "0.1"
+
+
+def test_no_vat_by_default(monkeypatch):
+    monkeypatch.delenv("OZON_VAT", raising=False)
+    item = P.build_ozon_item({"candidate_id": "c"}, _LISTING, None)
+    assert "vat" not in item
+
+
+# ── 视频 → complex_attributes ──
+def test_video_url_builds_complex_attributes(monkeypatch):
+    for k in ("OZON_VIDEO_URL_ATTR_ID", "OZON_VIDEO_NAME_ATTR_ID", "OZON_VIDEO_COMPLEX_ID"):
+        monkeypatch.delenv(k, raising=False)
+    item = P.build_ozon_item({"candidate_id": "c"}, _LISTING,
+                             {"video_url": "https://cdn/v.mp4", "video_name": "演示"})
+    ca = item["complex_attributes"][0]["attributes"]
+    url_attr = next(a for a in ca if a["id"] == 21841)        # 视频链接 id（Озон.Видео: ссылка）
+    assert url_attr["values"][0]["value"] == "https://cdn/v.mp4"
+    assert any(a["id"] == 21837 for a in ca)                  # 视频名称 id（название）
+
+
+def test_video_attr_ids_configurable(monkeypatch):
+    monkeypatch.setenv("OZON_VIDEO_URL_ATTR_ID", "999")
+    item = P.build_ozon_item({"candidate_id": "c"}, _LISTING, {"video_url": "https://cdn/v.mp4"})
+    ca = item["complex_attributes"][0]["attributes"]
+    assert any(a["id"] == 999 for a in ca)                    # env 覆盖生效
+
+
+def test_video_auto_pulled_from_listing():
+    listing = {**_LISTING, "video_url": "https://cdn/auto.mp4"}
+    item = P.build_ozon_item({"candidate_id": "c"}, listing, None)
+    assert item["complex_attributes"][0]["attributes"][0]["values"][0]["value"] == "https://cdn/auto.mp4"
+
+
+def test_complex_attributes_override_wins():
+    item = P.build_ozon_item({"candidate_id": "c"}, _LISTING,
+                             {"video_url": "https://cdn/v.mp4",
+                              "complex_attributes": [{"attributes": [{"id": 1, "values": []}]}]})
+    assert item["complex_attributes"] == [{"attributes": [{"id": 1, "values": []}]}]
+
+
+def test_no_video_no_complex_attributes():
+    item = P.build_ozon_item({"candidate_id": "c"}, _LISTING, None)
+    assert "complex_attributes" not in item
+
+
+# ── _post 瞬时错误重试 ──
+class _FakeResp:
+    def __init__(self, status_code, payload=None, text=""):
+        self.status_code = status_code
+        self._payload = payload if payload is not None else {}
+        self.text = text
+    def json(self):
+        return self._payload
+
+
+def _real_client():
+    return OzonClient(client_id="1", api_key="k")
+
+
+def test_post_retries_transient_then_succeeds(monkeypatch):
+    """SSL/网络异常前两次，第三次成功 → 应返回成功（不抛）。"""
+    import requests
+    from services import ozon_client as OC
+    monkeypatch.setattr(OC.time, "sleep", lambda *_: None)
+    calls = {"n": 0}
+    def fake_post(url, **kw):
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise requests.exceptions.SSLError("EOF")
+        return _FakeResp(200, {"result": "ok"})
+    monkeypatch.setattr(requests, "post", fake_post)
+    c = _real_client()
+    assert c._post("/x", {})["result"] == "ok"
+    assert calls["n"] == 3
+
+
+def test_post_retries_5xx(monkeypatch):
+    """5xx 视为瞬时，重试；最终成功。"""
+    import requests
+    from services import ozon_client as OC
+    monkeypatch.setattr(OC.time, "sleep", lambda *_: None)
+    calls = {"n": 0}
+    def fake_post(url, **kw):
+        calls["n"] += 1
+        return _FakeResp(503, text="busy") if calls["n"] == 1 else _FakeResp(200, {"ok": 1})
+    monkeypatch.setattr(requests, "post", fake_post)
+    c = _real_client()
+    assert c._post("/x", {})["ok"] == 1
+    assert calls["n"] == 2
+
+
+def test_post_4xx_not_retried(monkeypatch):
+    """4xx 是请求本身问题，立即抛、不重试。"""
+    import requests
+    calls = {"n": 0}
+    def fake_post(url, **kw):
+        calls["n"] += 1
+        return _FakeResp(400, text="bad request")
+    monkeypatch.setattr(requests, "post", fake_post)
+    c = _real_client()
+    with pytest.raises(Exception):
+        c._post("/x", {})
+    assert calls["n"] == 1   # 只调一次
+
+
+def test_post_gives_up_after_retries(monkeypatch):
+    """一直瞬时失败 → 重试用尽后抛。"""
+    import requests
+    from services import ozon_client as OC
+    monkeypatch.setattr(OC.time, "sleep", lambda *_: None)
+    calls = {"n": 0}
+    def fake_post(url, **kw):
+        calls["n"] += 1
+        raise requests.exceptions.ConnectionError("reset")
+    monkeypatch.setattr(requests, "post", fake_post)
+    c = _real_client()
+    with pytest.raises(Exception):
+        c._post("/x", {})
+    assert calls["n"] == 3   # _RETRY_ATTEMPTS
+
+
 # ── publisher 编排（mock）──
 def test_publish_mock_flow(db):
     c = OzonClient(mock=True)
@@ -137,3 +286,39 @@ def test_publish_tasks_history(db):
     P.publish_candidate(db, "cand_x", client=c)
     tasks = P.list_publish_tasks(db, "cand_x")
     assert len(tasks) == 1 and tasks[0]["offer_id"] == "cand_x"
+
+
+# ── 上架前预览（干跑，不提交）──
+def test_preview_publish_real_shows_missing(db):
+    c = OzonClient(client_id="1", api_key="k")     # real
+    pre = P.preview_publish(db, "cand_x", client=c)
+    assert pre["ok"] and pre["mode"] == "real" and pre["ready"] is False
+    assert pre["summary"]["price"] == "1290" and pre["summary"]["images"] == 0
+    assert any("images" in m for m in pre["missing"])
+    assert any("description_category_id" in m for m in pre["missing"])
+
+
+def test_preview_publish_ready_with_overrides(db):
+    c = OzonClient(client_id="1", api_key="k")
+    pre = P.preview_publish(db, "cand_x", client=c, overrides={
+        "description_category_id": 17028646, "type_id": 91810,
+        "images": ["http://img/1.jpg"], "attributes": [{"id": 85, "values": []}],
+    })
+    assert pre["ready"] is True and pre["missing"] == []
+    assert pre["summary"]["images"] == 1 and pre["summary"]["attributes"] == 1
+
+
+def test_preview_publish_unknown_candidate(db):
+    pre = P.preview_publish(db, "nope", client=OzonClient(mock=True))
+    assert not pre["ok"] and "不存在" in pre["error"]
+
+
+def test_preview_publish_no_listing(db):
+    pre = P.preview_publish(db, "cand_nolisting", client=OzonClient(mock=True))
+    assert not pre["ok"] and "listing" in pre["error"]
+
+
+def test_preview_does_not_submit(db):
+    """预览不应产生上架任务。"""
+    P.preview_publish(db, "cand_x", client=OzonClient(mock=True))
+    assert P.list_publish_tasks(db, "cand_x") == []

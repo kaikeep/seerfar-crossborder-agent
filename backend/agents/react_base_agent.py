@@ -93,7 +93,7 @@ class ReActBaseAgent(ABC):
     """所有 ReAct Agent 的基类。"""
 
     REPORT_TYPE = "react_base"           # 子类覆盖
-    DEFAULT_MODEL = "qwen3.5:latest"
+    DEFAULT_MODEL = "qwen3.5:latest"     # 仅 provider=ollama 生效；远程 provider 用其配置模型
     TEMPERATURE = 0.2                    # ReAct 需要稳定的格式输出，温度偏低
     MAX_STEPS = 10                       # 最大循环步数
     MAX_OBSERVATION_CHARS = 2000         # 单次 Observation 截断长度

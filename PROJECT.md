@@ -1,10 +1,12 @@
 # Seerfar 跨境电商运营 Agent 系统
 
-> **完整项目文档** · v1.3 · 最后更新 2026-06-02
+> **完整项目文档** · v1.5 · 最后更新 2026-06-08
 >
 > 说明：§6 数据库 / §10 API 的逐项明细以代码为准（schema 真源 = `backend/db/models.py`，
 > 端点以 `backend/main.py` 为准）。本文档侧重定位/架构/路线图，明细数字可能略滞后。
 > 阶段 A→D 的工程基建（容器化 / PG / 监控 / RBAC / Celery / CI）见本文 §18。
+> 2026-06-08 复核：全量 pytest 已通过（<!--stat:tests-->616<!--/stat--> items / 55 files）；但“工程基建存在”不等于“生产可直接上线”。Web 静态资产、前端 API_BASE、写接口鉴权、SQLite/Postgres 运行时统一、图片托管依赖仍是上线前硬门槛。
+> 架构口径：当前项目首先是**规则型业务工作流**；DeepSeek/Ollama 是选品、语义理解、listing、报告等节点能力，不是所有状态推进和异常处理的全局裁判。
 
 ---
 
@@ -16,7 +18,7 @@
 3. [4 阶段路线图](#3-4-阶段路线图)
 4. [技术栈](#4-技术栈)
 5. [完整目录结构](#5-完整目录结构)
-6. [数据库设计（25 张表）](#6-数据库设计25-张表)
+6. [数据库设计（27 张表）](#6-数据库设计27-张表)
 7. [Agent 矩阵（10 个 Agent）](#7-agent-矩阵10-个-agent)
 8. [工具与服务](#8-工具与服务)
 9. [数据流全景](#9-数据流全景)
@@ -71,7 +73,7 @@
 | 10 | 复盘销量/退货/评价 | 🟡 | `feedback_service` 对账 + `memory_service` 反思已通；自动拉取卡 Ozon API |
 | 11 | 好品补货 / 差品淘汰 | 🟡 | `restock_advisor` 决策引擎（动销+评分+反馈→RESTOCK/HOLD/DISCONTINUE）|
 
-**项目现状**：选品 → 找货源 → 写商品卡（上半场）已闭环；下半场已建表格级履约（订单/物流/库存）+ 补货/淘汰决策 + Agent 长期记忆/自主决策层，唯一硬缺口是 Step 8 上架 API（卡 Ozon 凭证）。详见 [§14 当前实施进度](#14-当前实施进度)。
+**项目现状**：选品 → 找货源 → 写商品卡（上半场）已闭环；下半场已建表格级履约（订单/物流/库存）+ 补货/淘汰规则 + Agent 长期记忆/反馈学习地基。硬缺口集中在 Step 8 真实稳定上架、订单回流、生产鉴权和数据库运行态统一。详见 [§14 当前实施进度](#14-当前实施进度)。
 
 ### 区别于常见系统
 
@@ -169,7 +171,7 @@
 └─────────────────────────┬────────────────────────────────────────┘
                           ▼
 ┌──────────────────────────────────────────────────────────────────┐
-│  数据存储层 — SQLite 25 张表 (17 业务/数据+4 RBAC+3 履约+1 记忆) │
+│  数据存储层 — SQLite 27 张表 (业务/数据+RBAC+履约+记忆+发布+决策) │
 │  ├─ 主数据: category_tree (17073)                                │
 │  ├─ 日数据: category_daily / seller_top100_daily /               │
 │              sku_keyword_daily / category_keyword_daily          │
@@ -196,18 +198,18 @@
 │  ├─ EcommerceOperating (编排)   ├─ compare_product_similarity    │
 │  └─ Listing (上架文案)           ├─ evaluate_supplier             │
 │                                 ├─ calculate_profit              │
-│  阶段五 决策大脑 (1)            ├─ rank_sourcing_candidates      │
+│  阶段五 可选规划器 (1)          ├─ rank_sourcing_candidates      │
 │  └─ Planner (agent-as-tool)     └─ save_sourcing_result          │
 │     + 长期记忆 recall/reflect                                    │
 └─────────────────────────┬────────────────────────────────────────┘
                           ▼
 ┌──────────────────────────────────────────────────────────────────┐
-│  LLM 层 — Ollama qwen3.5 本地推理                                │
-│  └─ OllamaClient (HTTP + 重试 + thinking 关闭)                   │
+│  LLM 层 — DeepSeek / Ollama / OpenAI-compatible 文本接口          │
+│  └─ LLM 只用于开放式文本/语义节点；状态关口优先走规则             │
 └─────────────────────────┬────────────────────────────────────────┘
                           ▼
 ┌──────────────────────────────────────────────────────────────────┐
-│  API 层 — FastAPI 98 个端点                                       │
+│  API 层 — FastAPI 约 126 个端点                                   │
 └─────────────────────────┬────────────────────────────────────────┘
                           ▼
 ┌──────────────────────────────────────────────────────────────────┐
@@ -224,7 +226,7 @@
 | **agents/** | LLM 驱动的 Agent | base_agent.py / react_base_agent.py / 9 个具体 Agent |
 | **tools/** | ReAct 可调用工具 | tool_registry.py + sourcing_tools.py (8 个工具) |
 | **services/** | 确定性业务服务 | profit_calculator.py / seerfar_importer.py |
-| **main.py** | API 路由 | 98 个端点 |
+| **main.py** | API 路由 | 仍承载多数端点；全项目约 126 个端点 |
 
 ---
 
@@ -328,7 +330,7 @@ project2/
 │
 ├── backend/                          # ⭐ 主代码
 │   ├── main.py                       # FastAPI 入口（98 端点）
-│   ├── init_schema.sql               # 25 张表 DDL（幂等）
+│   ├── init_schema.sql               # 基线 DDL（幂等；表数以 models.py/Alembic 为准）
 │   ├── seed_tree.py                  # 类目树导入脚本
 │   ├── import_seerfar.py             # ⭐ Seerfar CSV 一键导入
 │   ├── requirements.txt
@@ -351,9 +353,9 @@ project2/
 │   │       ├── top100.curl.txt
 │   │       └── sku_keyword.curl.txt
 │   │
-│   ├── agents/                       # ⭐ 10 个 Agent（含 Planner 决策大脑）
+│   ├── agents/                       # ⭐ 10 个 Agent（含可选 Planner）
 │   │   ├── __init__.py
-│   │   ├── planner.py                # PlannerAgent：agent-as-tool 自主决策
+│   │   ├── planner.py                # PlannerAgent：agent-as-tool 开放式规划
 │   │   ├── ollama_client.py          # Ollama HTTP 客户端（重试+thinking 关闭）
 │   │   ├── base_agent.py             # 固定 Agent 基类
 │   │   ├── react_base_agent.py       # ReAct Agent 基类
@@ -390,7 +392,7 @@ project2/
 
 ---
 
-## 6. 数据库设计（25 张表）
+## 6. 数据库设计（27 张表）
 
 ### ER 关系图
 
@@ -495,9 +497,9 @@ project2/
 | **SourcingReActAgent** | **ReAct** | ReActBaseAgent | 候选商品 | 排序后供应商 | sourcing_task + sourcing_tool_call + supplier_candidate |
 | **ListingAgent** | 生成 | BaseAgent | candidate_id | 俄语上架包 | extra_json |
 | **EcommerceOperatingAgent** | **编排** | (不继承) | candidate_id | 状态推进 | product_candidate.status |
-| **PlannerAgent** | **决策大脑** | ReActBaseAgent | candidate_id + goal | 自主调度现有 agent | sourcing_tool_call (plan_*) + agent_memory |
+| **PlannerAgent** | **可选规划器** | ReActBaseAgent | candidate_id + goal | 自主调度现有 agent | sourcing_tool_call (plan_*) + agent_memory |
 
-> **PlannerAgent**：把现有 agent/service 包成工具（inspect/recall/write_memory/run_sourcing/run_profit_check/run_restock_advice/run_listing），由 LLM 自主决定下一步，决策前 recall 记忆、决策后 write 记忆。与 orchestrator 状态机并存——**orchestrator 管确定性主干，Planner 管需判断的开放任务**。
+> **PlannerAgent**：把现有 agent/service 包成工具（inspect/recall/write_memory/run_sourcing/run_profit_check/run_restock_advice/run_listing），由 LLM 辅助规划下一步，决策前 recall 记忆、决策后 write 记忆。与 orchestrator 状态机并存——**orchestrator 管确定性主干，Planner 管开放式分析任务；发布、重试、缺项、暂停、人工确认应由规则型 DecisionGate 管**。
 
 ### 详细说明
 
@@ -1000,7 +1002,7 @@ curl -X POST http://localhost:8000/api/agents/listing ^
 [11] 好品补货 / 差品淘汰         ██████████░░░░░░  65%   restock_advisor 决策引擎已建，缺回流驱动
 ```
 
-**当前能力线**：✅ 选品 → 找货源 → 写商品卡 → 表格级履约 → 补货决策 → Ozon 上架接入层(mock)  ⛔ 真实上架/回流（卡 Ozon 凭证）
+**当前能力线**：✅ 选品 → 找货源 → 写商品卡 → 表格级履约 → 补货决策 → Ozon 上架接入层(mock/real adapter 已建)  ⛔ 真实稳定上架/订单回流（卡 Ozon 凭证、类目属性、图片公网托管、回流数据）
 
 ### 14.2 模块完成度
 
@@ -1033,8 +1035,8 @@ curl -X POST http://localhost:8000/api/agents/listing ^
 生产化：
   异步任务 + 状态轮询          ████████████████ 100% (BackgroundTasks + pipeline-runs)
   WB 平台支持                  ████████░░░░░░░░  60% (配置 + 类目树 OK，缺 CSV 数据)
-  权限/多用户                  ░░░░░░░░░░░░░░░░   0%
-  Ozon Seller API 接入         ░░░░░░░░░░░░░░░░   0% (步骤 8/9/10 的前提)
+  权限/多用户                  ████████░░░░░░░░  50% (RBAC 已建，写接口覆盖需补齐)
+  Ozon Seller API 接入         ████████░░░░░░░░  50% (client/publisher/mock/real 分支已建，真实凭证与字段仍待坐实)
 ```
 
 ### 已端到端验证的候选
@@ -1073,6 +1075,17 @@ curl -X POST http://localhost:8000/api/agents/listing ^
 | API 同步阻塞 | run_full 阻塞 5-10 min | 不能并发 | BackgroundTasks |
 | 评分规则层 | 未实现 | analysis_category_score 全空 | 写一个权重模型 |
 
+### 2026-06-08 工程复核新增
+
+| 严重度 | 问题 | 影响 | 后续 |
+|---|---|---|---|
+| P0 | Web 镜像依赖 `selection_data.js` / `data/`，但这些是生成或未跟踪资产 | 干净 checkout / CI 构建 Web 镜像可能失败 | 把生成步骤写进 Dockerfile/CI，或改为运行时挂载/下载 |
+| P0 | 静态页 API 地址写死 `http://localhost:8000` | 远端访问时浏览器会请求用户本机，不走 Nginx `/api` 反代 | 改为同源相对路径 `/api`，保留本机覆盖开关 |
+| P0 | `AUTH_ENABLED=true` 也只保护了部分写接口 | 导入、重算、Listing、流水线、编排器等高风险入口仍可能裸奔 | 为所有写接口补 `Depends(require(...))`，加 AST/测试守护 |
+| P0 | K8s/Postgres 配置和运行时代码不一致 | migration 跑 PG，但业务 API 仍读写 SQLite，可能形成双库 | 统一数据访问层，让运行时代码真正吃 `DATABASE_URL` |
+| P1 | 图片托管代码需要 `IMAGE_HOST_*` + `boto3`，full compose 配的是 `S3_*` | 真实上架图片 URL 可能无法生成，Ozon real publish 被挡 | 统一 env 命名，把 `boto3` 放进生产依赖 |
+| P1 | 本地 `alembic current` 为 `0002_rbac`，head 为 `0007_decision_ope_cols` | SQLite 靠 `init_db()` 补列能跑，但 migration 状态不干净 | 对本地库执行迁移/标记，或明确 SQLite 运行库不受 Alembic 管 |
+
 ### Hashtag 未导入
 
 `Seerfar-Hashtag20260522_200.csv` 暂未导入，因为它和 `Market` 都映射 `category_keyword_daily` 但字段不全。后续可加个 `keyword_type` 列区分。
@@ -1083,7 +1096,7 @@ curl -X POST http://localhost:8000/api/agents/listing ^
 
 > 按"补全业务链下半场"的顺序排，每一项都对应 11 步业务链里的一步。
 >
-> **进度更新（2026-05-30）**：阶段五（模式分叉/Step6）、阶段七（履约层/Step9 表格级）、阶段九（补货淘汰/Step11 决策引擎）**均已落地**；另新增**记忆 + 决策层**（`agent_memory` + `PlannerAgent` 自主调度）。**唯一硬阻塞是阶段六 Ozon 上架 API——卡 Ozon Seller 凭证**。下方详细计划保留为设计存档。
+> **进度更新（2026-06-08）**：阶段五（模式分叉/Step6）、阶段七（履约层/Step9 表格级）、阶段九（补货淘汰/Step11 规则引擎）已落地；另新增记忆、决策事件、偏好模型、OPE、Ozon 属性补齐和内容评分反馈环。当前不是“唯一卡凭证”，而是同时卡 **Ozon 凭证/类目属性/图片公网托管/订单回流/生产鉴权/数据库运行态统一**。下方详细计划保留为设计存档。
 
 ### 阶段五：模式分叉（Step 6） — ✅ 已完成（2026-05-28）
 
@@ -1246,19 +1259,19 @@ copy backend\data\seerfar.db backend\data\seerfar.db.bak.20260522
 
 ## 18. 工程基建（阶段 A→D）
 
-应用功能之外，已落地一批生产化基建（代码 + 配置，可验证部分均已测试，全套 421 单测通过）：
+应用功能之外，已落地一批生产化基建（代码 + 配置，可验证部分均已测试，全套 <!--stat:tests-->616<!--/stat--> 单测通过）：
 
 | 维度 | 落地内容 | 关键文件 |
 |------|---------|---------|
-| **数据层** | SQLAlchemy models（schema 真源）+ Alembic 迁移（0001 baseline / 0002 rbac / 0003 fulfillment / 0004 agent_memory）+ SQLite→PG 迁移脚本 | `backend/db/`、`backend/migrations/`、`scripts/migrate_sqlite_to_pg.py` |
+| **数据层** | SQLAlchemy models（schema 真源）+ Alembic 迁移（0001 baseline → 0007 decision_ope_cols）+ SQLite→PG 迁移脚本；运行态仍以 SQLite `DB_PATH` 为主 | `backend/db/`、`backend/migrations/`、`scripts/migrate_sqlite_to_pg.py` |
 | **可观测** | 结构化 JSON 日志（request_id）、Prometheus `/metrics`、Grafana 看板、6 条 SLO 告警 | `backend/logging_config.py`、`backend/metrics.py`、`deploy/monitoring/` |
-| **容器化** | API/Web 镜像 + 最小栈 compose + 全栈 compose（PG/Redis/MinIO/Prom/Grafana/网关）+ K8s 清单 | `deploy/` |
-| **鉴权** | RBAC：4 角色（viewer/operator/approver/admin）+ `require()` + 审计表，`AUTH_ENABLED` 默认关 | `backend/auth/` |
+| **容器化** | API/Web 镜像 + 最小栈 compose + 全栈 compose（PG/Redis/MinIO/Prom/Grafana/网关）+ K8s 清单；Web 生成资产和 K8s 外部依赖仍需补齐 | `deploy/` |
+| **鉴权** | RBAC：4 角色（viewer/operator/approver/admin）+ `require()` + 审计表，`AUTH_ENABLED` 默认关；写接口覆盖仍需系统补齐 | `backend/auth/` |
 | **异步** | Celery（有 Redis 走 Celery，否则回退 BackgroundTasks）+ 队列分层 | `backend/tasks/` |
 | **LLM** | provider 抽象（Ollama / vLLM）+ env 驱动 + token bucket 限流 | `backend/agents/llm_config.py`、`openai_client.py`、`rate_limiter.py` |
 | **CI** | GitHub Actions：pytest（PG+Redis）+ ruff + alembic check + 构建推镜像 | `.github/workflows/ci.yml` |
 
-> 这些是**工程能力**就位；真正上线仍需服务器/集群、Ozon 店铺资质、以及把外部数据通道补实（详见 §16 路线图）。
+> 这些是**工程能力**就位；真正上线仍需服务器/集群、Ozon 店铺资质、外部数据通道，以及 §15 里列出的 Web 资产、鉴权、数据库、图片托管一致性修复。
 
 ---
 

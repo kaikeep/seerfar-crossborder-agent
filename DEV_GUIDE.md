@@ -1,8 +1,10 @@
 # Seerfar 跨境选品看板 — 开发文档（修订版）
 
 > 平台：俄罗斯 Ozon / Wildberries  
-> 版本：v1.1  
-> 最后更新：2026-05-28
+> 版本：v1.3
+> 最后更新：2026-06-08
+>
+> 2026-06-08 复核：本机后端测试可用 `C:\Users\yunchen12\miniconda3\envs\pycharm_project\python.exe` 跑通；系统 `py` 是空的 3.14，不要用于本项目。生产部署前必须处理 Web 生成资产、前端 `API_BASE`、写接口鉴权、SQLite/Postgres 统一、图片托管依赖。架构口径：规则型工作流是主干，LLM 只作为部分节点能力。
 
 ---
 
@@ -336,6 +338,24 @@ POST /api/agents/market-brief          ──► 同上
 
 ## 8. 启动与部署
 
+### 8.0 本机开发与生产部署边界
+
+本机开发主路径仍是 SQLite + 静态 HTML + FastAPI：
+
+```powershell
+C:\Users\yunchen12\miniconda3\envs\pycharm_project\python.exe -m pytest backend\tests -q --tb=short
+cd backend
+C:\Users\yunchen12\miniconda3\envs\pycharm_project\python.exe -m uvicorn main:app --reload --port 8000
+```
+
+部署到 Docker/Nginx/K8s 前不要直接照搬本机状态：
+
+- `selection_data.js`、`data/mapping/*` 是生成/数据资产，当前不在 Git 干净 checkout 里；Web 镜像要先生成、提交或改成运行时挂载。
+- 四个静态 HTML 当前写死 `http://localhost:8000`；上线应改成同源 `/api`，否则浏览器会访问用户自己的本机端口。
+- `AUTH_ENABLED=true` 只保护了部分写接口；导入、重算、Listing、流水线、编排器等写入口还要补 `require(...)`。
+- K8s Secret 配了 `DATABASE_URL=postgresql+psycopg://...`，但主运行路径仍多处使用 `sqlite3` + 固定 `DB_PATH`；上 PG 前先统一数据访问层。
+- 真实图片托管需要 `IMAGE_HOST_*` 和 `boto3`；当前生产 requirements 未包含 `boto3`。
+
 ### 8.1 首次启动
 
 ```powershell
@@ -390,20 +410,22 @@ python -m http.server 3000
 ### 已完成 ✅
 
 - **数据接入**：6 种 Seerfar CSV（Category / Market / Hashtag / Product / Brand / Shop）导入
-- **数据库 Schema**：25 张表（17 业务/数据 + 4 RBAC + 3 履约 + 1 记忆），字段严格对齐 Seerfar CSV 列名
+- **数据库 Schema**：27 张表（业务/数据 + RBAC + 履约 + 记忆 + 发布 + 决策事件），字段严格对齐 Seerfar CSV 列名
 - **类目树**：17,073 条 OZON 类目（L1/L2/L3 三级）+ WB 类目
-- **API 路由**：98 个端点
+- **API 路由**：约 126 个端点
 - **评分引擎**：`CategoryScorer`（5 维加权）+ `analysis_category_score` 表 + `scorer_calibrator`（反馈校准提案）
-- **Agent 矩阵**：10 个 Agent（CategoryDiagnosis / MarketBrief / CategoryStrategy / CompetitorAnalysis / KeywordSuggestion / ProductSelection / SourcingReAct / Listing / Orchestrator / **Planner 决策大脑**）
-- **记忆+决策层**：`agent_memory` 表 + `services/memory_service.py`（长期记忆 recall/reflect，纯 SQL）+ `agents/planner.py`（ReAct 把现有 agent 包成工具自主决策）+ `services/decision_service.py`（否决/偏好捕获，激活记忆回路）+ `BaseAgent.USE_MEMORY` 开关
+- **Agent 矩阵**：10 个 Agent（CategoryDiagnosis / MarketBrief / CategoryStrategy / CompetitorAnalysis / KeywordSuggestion / ProductSelection / SourcingReAct / Listing / Orchestrator / **Planner 可选规划器**）
+- **记忆+决策层**：`agent_memory` 表 + `services/memory_service.py`（长期记忆 recall/reflect，纯 SQL）+ `agents/planner.py`（ReAct 把现有 agent 包成工具，适合开放式规划）+ `services/decision_service.py`（否决/偏好捕获，激活记忆回路）+ `BaseAgent.USE_MEMORY` 开关
 - **履约层（Step 9）**：`sales_order` / `shipment` / `inventory_item` + `services/fulfillment_service.py`（状态联动 + 库存扣减）+ `fulfillment_dashboard.html`
 - **补货/淘汰决策（Step 11）**：`services/restock_advisor.py`（动销速度 + 评分 + 反馈 → RESTOCK/HOLD/DISCONTINUE，决策回流记忆）
 - **平台双栈**：OZON + WB（`platform_config.py` 配置 + 6 个 Agent 平台化）
 - **模式分叉（Step 6）**：`mode_advisor` + 双费率 ProfitCalculator + listing 模式注入
 - **运营反馈闭环**：`feedback_service` 预测 vs 实际对账 + scorer 校准提案
-- **工程基建（A→D）**：SQLAlchemy/Alembic（→0004）、Docker/compose、Prometheus/Grafana、RBAC、Celery、LLM provider 抽象、CI（详见 PROJECT.md §18）
-- **测试**：421 个单元测试，~12s，100% 通过
-- **前端**：5 个 HTML 模块（dashboard / selection_dashboard / react_replay / **fulfillment_dashboard** + ozone 旧版）
+- **Ozon 内容质量闭环**：`category_attr_spec.py` 读取类目真实属性规格，`ozon_score_booster.py` 根据 Ozon 内容评分提示补属性并重提。
+- **ML 地基**：`preference_model.py`（偏好逻辑回归）+ `ope.py`（IPS/SNIPS 反事实评估脚手架）已建；真实库当前 `decision_event=0`，模型只可报告未就绪。
+- **工程基建（A→D）**：SQLAlchemy/Alembic（head → 0007）、Docker/compose、Prometheus/Grafana、RBAC、Celery、LLM provider 抽象、CI（详见 PROJECT.md §18；本机 DB 迁移状态需对齐）
+- **测试**：<!--stat:tests-->616<!--/stat--> 个单元测试，约 30-40s，100% 通过
+- **前端**：4 个 HTML 看板（dashboard / selection_dashboard / react_replay / fulfillment_dashboard）
 
 ### 11 步业务链覆盖状态
 

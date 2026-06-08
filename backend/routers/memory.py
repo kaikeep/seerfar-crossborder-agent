@@ -122,6 +122,51 @@ def selection_coverage():
     return ok(SC.coverage_report(str(DB_PATH)))
 
 
+@router.get("/api/ml/preference/status")
+def preference_model_status():
+    """偏好模型状态：样本量、正负样本、是否已有可用模型。"""
+    from services import preference_model as PM
+    return ok(PM.status(str(DB_PATH)))
+
+
+@router.post("/api/ml/preference/train")
+def preference_model_train(save: bool = Query(False, description="是否保存到 backend/data/preference_model.json"),
+                           min_samples: int = Query(50, ge=1, le=10000),
+                           min_per_class: int = Query(10, ge=1, le=5000),
+                           user: AuthUser = Depends(require("write:candidate"))):
+    """训练第一版偏好模型（逻辑回归）。样本不足时安全返回 disabled，不会硬训。"""
+    from services import preference_model as PM
+    return ok(PM.train_model(
+        str(DB_PATH), min_samples=min_samples, min_per_class=min_per_class, save=save))
+
+
+@router.get("/api/ml/preference/predict/{candidate_id}")
+def preference_model_predict(candidate_id: str):
+    """用已保存的偏好模型预测某候选的 accept 概率；未训练则返回清晰错误。"""
+    from services import preference_model as PM
+    r = PM.predict_candidate(str(DB_PATH), candidate_id)
+    if not r.get("ok"):
+        return fail(r.get("error", "偏好模型不可用"), error=r.get("error", "model_unavailable"))
+    return ok(r)
+
+
+@router.get("/api/ml/ope/report")
+def ope_report(reward_source: str = Query("decision", pattern="^(decision|feedback)$"),
+               target_policy: str = Query("logged", pattern="^(logged|score_rule|preference_model)$"),
+               clip_weight: float = Query(20.0, gt=0, le=1000)):
+    """反事实评估 MVP：IPS/SNIPS + 有效样本量 + 权重风险告警。
+
+    这是离线诊断，不是自动上线判定。无 propensity/reward 时会安全返回不可评估。
+    """
+    from services import ope as OPE
+    r = OPE.report(
+        str(DB_PATH), reward_source=reward_source,
+        target_policy=target_policy, clip_weight=clip_weight)
+    if not r.get("ok"):
+        return fail(r.get("error", "OPE 评估失败"), error=r.get("error", "ope_failed"))
+    return ok(r)
+
+
 @router.post("/api/analysis/reflect")
 def run_reflection(window_days: int = 90,
                    user: AuthUser = Depends(require("write:fulfillment"))):

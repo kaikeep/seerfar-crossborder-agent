@@ -11,7 +11,6 @@ from .base_agent import BaseAgent
 
 class CategoryDiagnosisAgent(BaseAgent):
     REPORT_TYPE = "category_diagnosis"
-    DEFAULT_MODEL = "qwen3.5:latest"
     TEMPERATURE = 0.3
 
     # ──────────────────────────────────────────────

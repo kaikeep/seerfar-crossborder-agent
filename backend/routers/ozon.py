@@ -67,3 +67,67 @@ def publish_tasks(candidate_id: str):
     """某候选的上架任务历史。"""
     from services import ozon_publisher as P
     return ok(P.list_publish_tasks(str(DB_PATH), candidate_id))
+
+
+@router.get("/api/candidates/{candidate_id}/content-rating")
+def content_rating(candidate_id: str):
+    """查候选已上架商品的 Ozon 内容评分（含各 group 短板 + 改进建议属性）。"""
+    from services import ozon_publisher as P
+    from services.ozon_client import get_ozon_client
+    from services.ozon_score_booster import _get_published_product_id
+    client = get_ozon_client()
+    pid = _get_published_product_id(str(DB_PATH), candidate_id)
+    if not pid:
+        return fail("该候选还没有已上架的 product_id", error="no_product_id")
+    sku = client.get_sku_by_product_id(pid)
+    if not sku:
+        return fail(f"product_id={pid} 拿不到 SKU", error="no_sku")
+    return ok({"product_id": pid, "sku": sku, "rating": client.get_content_rating(sku)})
+
+
+class BoostBody(BaseModel):
+    """评分反馈环参数。"""
+    description_category_id: int = Field(..., description="Ozon 类目 ID")
+    type_id: int = Field(..., description="Ozon 商品类型 ID")
+    max_iter: int = Field(2, ge=1, le=5, description="最多补值轮数")
+    wait_seconds: int = Field(60, ge=0, le=600, description="每轮等 Ozon 写后读刷新的秒数")
+
+
+@router.post("/api/candidates/{candidate_id}/boost-score")
+def boost_score(candidate_id: str, body: BoostBody,
+                user: AuthUser = Depends(require("publish:ozon"))):
+    """对已上架候选跑内容评分反馈环：查评分→按 Ozon 提示补属性→重发，最多 N 轮。"""
+    from services.ozon_score_booster import boost_to_100
+    r = boost_to_100(str(DB_PATH), candidate_id,
+                     description_category_id=body.description_category_id,
+                     type_id=body.type_id, max_iter=body.max_iter,
+                     wait_seconds=body.wait_seconds)
+    if not r.get("ok"):
+        return fail(r.get("error", "boost 失败"), error=r.get("error", ""))
+    return ok(r)
+
+
+class PublishBoostBody(BaseModel):
+    """一键上架+追评分参数。"""
+    description_category_id: int = Field(..., description="Ozon 类目 ID（real 必填）")
+    type_id: int = Field(..., description="Ozon 商品类型 ID（real 必填）")
+    price_cny: Optional[float] = Field(None, description="不填则按采购成本+目标毛利反推")
+    target_margin: float = Field(0.30, ge=0, lt=0.9)
+    do_boost: bool = Field(True, description="False 则只上架不追评分")
+    boost_max_iter: int = Field(2, ge=1, le=5)
+    boost_wait: int = Field(60, ge=0, le=600)
+
+
+@router.post("/api/candidates/{candidate_id}/publish-and-boost")
+def publish_and_boost(candidate_id: str, body: PublishBoostBody,
+                      user: AuthUser = Depends(require("publish:ozon"))):
+    """一键全链：备料→上架→轮询 imported→评分反馈环。real 模式可能耗时数分钟。"""
+    from services import ozon_publisher as P
+    r = P.publish_and_boost_pipeline(
+        str(DB_PATH), candidate_id,
+        description_category_id=body.description_category_id, type_id=body.type_id,
+        price_cny=body.price_cny, target_margin=body.target_margin,
+        do_boost=body.do_boost, boost_max_iter=body.boost_max_iter, boost_wait=body.boost_wait)
+    if not r.get("ok"):
+        return fail(r.get("error", "pipeline 失败"), error=r.get("error", "")) | {"data": r}
+    return ok(r)

@@ -17,7 +17,8 @@ class BaseAgent(ABC):
 
     # 子类覆盖：report_type 用于 DB 分类
     REPORT_TYPE = "base"
-    # 子类可覆盖：使用哪个 Ollama 模型
+    # 仅在 provider=ollama 时生效的默认模型；远程 provider(deepseek/openai)用其配置模型，
+    # 此值被 get_client 忽略（见 ollama_client.get_client 的模型解析）。
     DEFAULT_MODEL = "qwen3.5:latest"
     # 子类可覆盖：生成温度（0=保守，0.7=创造）
     TEMPERATURE = 0.3
@@ -262,6 +263,11 @@ class BaseAgent(ABC):
             if snapshot_date:
                 sql += "AND snapshot_date=? "
                 params.append(snapshot_date)
+            # max_age_hours：只认时间窗内的缓存，过期当未命中
+            # （否则不传 snapshot_date 时会长期返回几周前的旧分析）
+            if max_age_hours and max_age_hours > 0:
+                sql += "AND created_at >= datetime('now', ?) "
+                params.append(f"-{int(max_age_hours)} hours")
             sql += "ORDER BY id DESC LIMIT 1"
             row = conn.execute(sql, params).fetchone()
             conn.close()
