@@ -186,34 +186,145 @@ def _build_gen_prompt(brief: Dict[str, Any], title: str = "") -> Optional[str]:
     return prompt
 
 
+_OZON_RC_SCHEMA = None
+
+
+def _load_rc_schema():
+    """懒加载 Ozon 官方 schema（backend/data/ozon_rich_schema.json）。
+    缺文件/jsonschema 未装 → 返回 None，构造端不校验（保持向后兼容）。"""
+    global _OZON_RC_SCHEMA
+    if _OZON_RC_SCHEMA is not None:
+        return _OZON_RC_SCHEMA
+    from pathlib import Path
+    p = Path(__file__).resolve().parent.parent / "data" / "ozon_rich_schema.json"
+    if not p.exists():
+        return None
+    try:
+        _OZON_RC_SCHEMA = json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    return _OZON_RC_SCHEMA
+
+
 def _build_rich_content(image_urls: List[str], title: str,
                         bullets: List[str], description: str) -> Optional[str]:
-    """生成 Ozon Rich-контент JSON（id=11254）：主图 + 标题 + 卖点图文交替 + 描述。
-    文字组评分项之一；图文并茂也提转化。无图无文 → None。"""
+    """生成 Ozon Rich-Контент JSON（attribute id=11254），合规于官方 schema V03。
+
+    布局：
+      1) raShowcase/billboard —— 首图 + 大标题 + 一句话
+      2) raTextBlock          —— 描述段
+      3) list/bullet          —— 卖点列表（≤6 条）
+      4) raShowcase/tileM     —— 多余实拍图网格（每行 2-4 张）
+
+    重写要点（修复历史 bug：之前的 raText / 缺字段 raShowcase 被 Ozon 静默丢）：
+      - 严禁 raText：Ozon schema 只认 raTextBlock
+      - raShowcase/billboard 每个 block 必须有 imgLink/img/title/text 四件齐全
+      - 图 URL 必须 src + srcMobile 都给（移动端不同也写同一张就行）
+      - version=0.3 走 V03 入口，content 不可为空
+
+    构造完会用 jsonschema 自校验，不合规直接抛 ValueError —— 不再让 Ozon 静默丢。
+    无图无文 → None（不阻塞，调用方自行降级）。
+    """
     if not (image_urls or title):
         return None
 
-    def _img(u: str):
-        return {"widgetName": "raShowcase", "type": "billboard", "blocks": [
-            {"imgLink": "", "img": {"src": u, "srcMobile": u, "alt": title[:120],
-                                    "position": "width_full", "positionMobile": "width_full"}}]}
+    title = (title or "")[:200]
+    description = (description or "")[:1500]
+    bullets = [str(b)[:300] for b in (bullets or []) if str(b).strip()][:6]
 
-    def _txt(s: str, size: str = "size2", align: str = "left"):
-        return {"widgetName": "raText", "text": {"size": size, "align": align,
-                                                 "color": "color1", "content": [s]}}
+    def _t(s: str, size: str = "size3", align: str = "left") -> Dict[str, Any]:
+        # Ozon V03 通用 TextFormat（适用 raShowcase block / list block / raTextBlock.text 等）
+        return {"size": size, "align": align, "color": "color1",
+                "items": [{"type": "text", "content": s or " "}]}
+
+    def _t_no_align(s: str, size: str = "size3") -> Dict[str, Any]:
+        # raTextBlock.title 专用：Ozon 后端实测不允许 align 字段（沙盒模板里 raTextBlock.title 也没有 align）。
+        # 给了会触发 "Rich-content JSON 不符合模板" 静默降级。其他 widget 的 title/text 不受此限。
+        return {"size": size, "color": "color1",
+                "items": [{"type": "text", "content": s or " "}]}
+
+    def _img_full(u: str, alt: str = "") -> Dict[str, Any]:
+        # billboard 用满宽图（width_full）
+        return {"src": u, "srcMobile": u, "alt": (alt or "")[:120],
+                "position": "width_full", "positionMobile": "width_full"}
+
+    def _img_tile(u: str, alt: str = "") -> Dict[str, Any]:
+        # tile 用贴边图（to_the_edge）
+        return {"src": u, "srcMobile": u, "alt": (alt or "")[:120],
+                "position": "to_the_edge", "positionMobile": "to_the_edge"}
 
     content: List[Dict[str, Any]] = []
+
+    # 1) Billboard 首图（必须有图才能放）
     if image_urls:
-        content.append(_img(image_urls[0]))
-    if title:
-        content.append(_txt(title[:200], size="size4", align="center"))
-    for i, b in enumerate((bullets or [])[:4]):
-        content.append(_txt(str(b)[:500]))
-        if i + 1 < len(image_urls):
-            content.append(_img(image_urls[i + 1]))
+        lead_subtitle = bullets[0] if bullets else (description[:140] or title)
+        content.append({
+            "widgetName": "raShowcase",
+            "type": "billboard",
+            "blocks": [{
+                "imgLink": "",
+                "img": _img_full(image_urls[0], alt=title),
+                "title": _t(title or "—", size="size4"),
+                "text":  _t(lead_subtitle or "—", size="size3"),
+            }],
+        })
+
+    # 2) Описание —— raTextBlock（title 不能带 align，否则 Ozon 后端判不符合模板）
     if description:
-        content.append(_txt(description[:1500]))
-    return json.dumps({"content": content, "version": 0.3}, ensure_ascii=False)
+        content.append({
+            "widgetName": "raTextBlock",
+            "theme": "primary",
+            "padding": "type2",
+            "gapSize": "m",
+            "title": _t_no_align("Описание", size="size4"),
+            "text":  _t(description, size="size3"),
+        })
+
+    # 3) 卖点 list/bullet（V03 路由下允许）
+    if bullets:
+        content.append({
+            "widgetName": "list",
+            "theme": "bullet",
+            "blocks": [
+                {"title": _t(b[:60], size="size3"),
+                 "text":  _t(b, size="size3")}
+                for b in bullets
+            ],
+        })
+
+    # 4) 剩余图（>1 张）→ tileM 网格，2-4 张一行
+    rest_imgs = image_urls[1:8] if image_urls else []
+    if rest_imgs:
+        content.append({
+            "widgetName": "raShowcase",
+            "type": "tileM",
+            "blocks": [{
+                "imgLink": "",
+                "img": _img_tile(u, alt=title),
+                "title": _t(" ", size="size4"),
+                "text":  _t(" ", size="size3"),
+            } for u in rest_imgs],
+        })
+
+    if not content:
+        return None
+
+    # V03 路由（version=0.3）才是完整集合：12 种 widget 全允许（raTextBlock / raShowcase 各 type /
+    # list / raTable / raVideo），且 ShowCaseBlock_1 的 title/text 同时兼容 V02 (content[]) 与 V03 (items[])。
+    payload = {"content": content, "version": 0.3}
+
+    # —— 自校验：本地不通过就不让它跑出去（不再让 Ozon 静默丢）——
+    schema = _load_rc_schema()
+    if schema:
+        try:
+            import jsonschema
+            jsonschema.validate(instance=payload, schema=schema)
+        except ImportError:
+            pass   # jsonschema 未装：保持向后兼容，跳校验
+        except Exception as e:
+            raise ValueError(f"Rich-Content schema 校验失败: {e}") from e
+
+    return json.dumps(payload, ensure_ascii=False)
 
 
 def import_output_dir(
